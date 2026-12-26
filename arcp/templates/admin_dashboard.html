@@ -1,8 +1,31 @@
 {% extends "base.html" %}
 
+{% from "_member.html" import avatar %}
+{% macro profile_fields(member=None) %}
+    <input type="hidden" name="profile_form" value="1">
+    <div class="{{ 'mb-3' if member else 'col-md-4' }}">
+        <label class="form-label" for="topic-{{ member.id if member else 'new' }}">研究主题（选填）</label>
+        <input id="topic-{{ member.id if member else 'new' }}" class="form-control" name="topic" maxlength="100" value="{{ member.topic if member else '' }}">
+    </div>
+    <div class="{{ 'mb-3' if member else 'col-md-4' }}">
+        <label class="form-label" for="homepage-{{ member.id if member else 'new' }}">个人主页（选填）</label>
+        <input id="homepage-{{ member.id if member else 'new' }}" type="url" class="form-control" name="homepage" maxlength="2048" placeholder="https://" value="{{ member.homepage if member else '' }}">
+    </div>
+    <div class="{{ 'mb-2' if member else 'col-md-4' }}">
+        <label class="form-check">
+            <input class="form-check-input" type="checkbox" name="is_public" value="1"{% if not member or member.is_public %} checked{% endif %}>
+            在小组成员页公开，并展示排班年级
+        </label>
+        <small class="text-muted">邮箱不公开。归档后隐藏，恢复时沿用此选择。</small>
+    </div>
+{% endmacro %}
 {% block title %}管理后台 - ARCP论文讨论班{% endblock %}
 
 {% block content %}
+<div class="pub-entry">
+    <a class="action primary" href="{{ url_for('publications.manage') }}">发表管理 →</a>
+    <a href="{{ url_for('publications.add') }}">＋ 添加发表</a>
+</div>
 <div class="row">
     <div class="col-lg-12 mb-4">
         <div class="card">
@@ -11,6 +34,7 @@
             </div>
             <div class="card-body">
                 <form method="post" action="{{ url_for('admin.change_admin_password_web') }}" class="row g-3">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="col-md-4">
                         <label for="current_password" class="form-label">当前密码</label>
                         <input type="password" class="form-control" id="current_password" name="current_password" required>
@@ -41,6 +65,7 @@
             </div>
             <div class="card-body">
                 <form method="post" action="{{ url_for('admin.update_email_config') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="mb-3 form-check form-switch">
                         <input class="form-check-input" type="checkbox" id="enabled" name="enabled" {% if email_config.enabled %}checked{% endif %}>
                         <label class="form-check-label" for="enabled">启用邮件通知</label>
@@ -72,6 +97,7 @@
             </div>
             <div class="card-body">
                 <form method="post" action="{{ url_for('admin.update_meeting_config') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="mb-3">
                         <label for="weekday" class="form-label">每周开会日</label>
                         <select class="form-select" id="weekday" name="weekday">
@@ -107,6 +133,7 @@
             </div>
             <div class="card-body">
                 <form method="post" action="{{ url_for('admin.update_reimbursements') }}" class="row g-3 align-items-end">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="year" value="{{ reimbursement_year }}">
                     {% for quarter in reimbursement_quarters %}
                     <div class="col-md-6 col-xl-3">
@@ -139,12 +166,15 @@
     <div class="col-12 mb-4">
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2>成员管理</h2>
-                <a href="{{ url_for('admin.reset_member_order_route') }}" class="btn btn-sm btn-outline-secondary"
-                   onclick="return confirm('确定按年级（高年级优先）与姓名字典序重置排序吗？')">按年级重置排序</a>
+                <h2 id="members">成员管理</h2>
+                <form method="post" action="{{ url_for('admin.reset_member_order_route') }}" class="d-inline" data-confirm="确定按年级（高年级优先）与姓名字典序重置排序吗？">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">按年级重置排序</button>
+                </form>
             </div>
             <div class="card-body">
                 <form method="post" action="{{ url_for('admin.add_member') }}" class="row g-2 align-items-end mb-4">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="col-md-3">
                         <label class="form-label">姓名</label>
                         <input type="text" class="form-control" name="name" placeholder="讲解人姓名" required>
@@ -157,16 +187,18 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-6">
                         <label class="form-label">邮箱（选填）</label>
                         <input type="email" class="form-control" name="email" placeholder="用于接收通知">
                     </div>
+                    {{ profile_fields() }}
                     <div class="col-md-2 d-grid">
                         <button type="submit" class="btn btn-primary">添加成员</button>
                     </div>
                 </form>
 
                 {% if members %}
+                <p class="small text-muted mb-3">专属链接有效期 30 天，持有者能查看该成员的报销。请先核对历史记录归属，再私发给本人。</p>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
                         <thead>
@@ -175,6 +207,7 @@
                                 <th>姓名</th>
                                 <th style="width: 90px;">年级</th>
                                 <th>邮箱</th>
+                                <th>专属链接</th>
                                 <th style="width: 230px;">操作</th>
                             </tr>
                         </thead>
@@ -182,23 +215,45 @@
                             {% for member in members %}
                             <tr>
                                 <td>
-                                    <div class="btn-group btn-group-sm">
-                                        <a href="{{ url_for('admin.move_member', id=member.id, direction='up') }}" class="btn btn-outline-secondary {% if loop.first %}disabled{% endif %}" title="上移">↑</a>
-                                        <a href="{{ url_for('admin.move_member', id=member.id, direction='down') }}" class="btn btn-outline-secondary {% if loop.last %}disabled{% endif %}" title="下移">↓</a>
-                                    </div>
+                                    <form method="post" class="btn-group btn-group-sm">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" formaction="{{ url_for('admin.move_member', id=member.id, direction='up') }}" class="btn btn-outline-secondary" {% if loop.first %}disabled{% endif %} title="上移">↑</button>
+                                        <button type="submit" formaction="{{ url_for('admin.move_member', id=member.id, direction='down') }}" class="btn btn-outline-secondary" {% if loop.last %}disabled{% endif %} title="下移">↓</button>
+                                    </form>
                                 </td>
-                                <td>{{ member.name }}</td>
+                                <td><div class="d-flex gap-2 align-items-center">
+                                    {{ avatar(member, 40) }}
+                                    <div>{{ member.name }}<small class="d-block {{ 'text-success' if member.is_public else 'text-muted' }}">{{ '已公开' if member.is_public else '未公开' }}</small></div>
+                                </div></td>
                                 <td>
                                     <span class="grade-tag {{ member.grade_class }}">{{ member.grade_label }}</span>
                                 </td>
                                 <td class="text-muted">{{ member.email or '—' }}</td>
+                                <td>
+                                    <form method="post" class="d-inline" action="{{ url_for('access.issue', member_id=member.id) }}"
+                                          {% if member.id in grants %}data-confirm="重新生成后，旧链接和已有会话立即失效，确定继续？"{% endif %}>
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button class="btn btn-sm btn-outline-primary">{{ '重新生成' if member.id in grants else '生成链接' }}</button>
+                                    </form>
+                                    {% if member.id in grants %}
+                                    <form method="post" class="d-inline" action="{{ url_for('access.revoke', member_id=member.id) }}" data-confirm="确定撤销此成员的链接及已有会话？">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button class="btn btn-sm btn-outline-danger">撤销</button>
+                                    </form>
+                                    <small class="d-block text-muted">{{ grants[member.id].expires_at.date() }} 到期 (UTC)</small>
+                                    {% endif %}
+                                </td>
                                 <td class="text-nowrap">
                                     <button type="button" class="btn btn-sm btn-outline-primary me-1"
                                             data-bs-toggle="modal" data-bs-target="#editMember{{ member.id }}">编辑</button>
-                                    <a href="{{ url_for('admin.archive_member', id=member.id) }}" class="btn btn-sm btn-outline-secondary me-1"
-                                       onclick="return confirm('确定归档成员 {{ member.name }} 吗？归档后将不参与排轮与通知。')">归档</a>
-                                    <a href="{{ url_for('admin.delete_member', id=member.id) }}" class="btn btn-sm btn-outline-danger"
-                                       onclick="return confirm('确定删除成员 {{ member.name }} 吗？')">删除</a>
+                                    <form method="post" action="{{ url_for('admin.archive_member', id=member.id) }}" class="d-inline" data-confirm="确定归档成员 {{ member.name }} 吗？归档后将隐藏公开资料，并停止排轮与通知。">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary me-1">归档</button>
+                                    </form>
+                                    <form method="post" action="{{ url_for('admin.delete_member', id=member.id) }}" class="d-inline" data-confirm="确定删除成员 {{ member.name }} 吗？">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                                    </form>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -210,6 +265,7 @@
                 <div class="modal fade" id="editMember{{ member.id }}" tabindex="-1">
                     <div class="modal-dialog">
                         <form method="post" action="{{ url_for('admin.edit_member', id=member.id) }}" class="modal-content">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="modal-header">
                                 <h5 class="modal-title">编辑成员</h5>
                                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -223,7 +279,7 @@
                                     <label class="form-label">年级</label>
                                     <select class="form-select" name="grade">
                                         {% for g in grade_choices %}
-                                        <option value="{{ g }}" {% if member.grade == g %}selected{% endif %}>{% if g == 9 %}其他{% else %}{{ g }}年级{% endif %}</option>
+                                        <option value="{{ g }}" {% if member.grade|int == g %}selected{% endif %}>{% if g == 9 %}其他{% else %}{{ g }}年级{% endif %}</option>
                                         {% endfor %}
                                     </select>
                                 </div>
@@ -231,6 +287,7 @@
                                     <label class="form-label">邮箱</label>
                                     <input type="email" class="form-control" name="email" value="{{ member.email or '' }}">
                                 </div>
+                                {{ profile_fields(member) }}
                             </div>
                             <div class="modal-footer">
                                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
@@ -242,7 +299,7 @@
                 {% endfor %}
                 {% else %}
                 <div class="alert alert-info mb-0">
-                    目前没有成员，请添加成员。成员即讲解人，可在首页排期中被选择。
+                    目前没有成员，请添加成员。添加后即可在讨论排班中选择该成员。
                 </div>
                 {% endif %}
             </div>
@@ -278,9 +335,14 @@
                                 </td>
                                 <td class="text-muted">{{ member.email or '—' }}</td>
                                 <td class="text-nowrap">
-                                    <a href="{{ url_for('admin.unarchive_member', id=member.id) }}" class="btn btn-sm btn-outline-success me-1">恢复</a>
-                                    <a href="{{ url_for('admin.delete_member', id=member.id) }}" class="btn btn-sm btn-outline-danger"
-                                       onclick="return confirm('确定彻底删除成员 {{ member.name }} 吗？')">删除</a>
+                                    <form method="post" action="{{ url_for('admin.unarchive_member', id=member.id) }}" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-success me-1">恢复</button>
+                                    </form>
+                                    <form method="post" action="{{ url_for('admin.delete_member', id=member.id) }}" class="d-inline" data-confirm="确定彻底删除成员 {{ member.name }} 吗？">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                                    </form>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -299,13 +361,16 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h2>当前论文安排</h2>
                 <div>
-                    <a href="{{ url_for('admin.send_notification_now') }}" class="btn btn-success me-2" onclick="return confirm('确定要立即发送通知邮件吗？')">立即发送通知</a>
+                    <form method="post" action="{{ url_for('admin.send_notification_now') }}" class="d-inline" data-confirm="确定要立即发送通知邮件吗？">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-success me-2">立即发送通知</button>
+                    </form>
                     <a href="{{ url_for('main.index') }}" class="btn btn-primary">查看和管理安排</a>
                 </div>
             </div>
             <div class="card-body">
                 <div class="alert alert-info">
-                    <p>系统每小时检查一次，并根据设置的时间自动发送通知。通知内容将包括最近一次讲解安排及后续3次安排。</p>
+                    <p>系统每 30 分钟检查一次，并根据设置的时间自动发送通知。通知内容将包括最近一次讲解安排及后续3次安排。</p>
                     <p>确保邮件服务器设置正确，并至少为一位成员填写邮箱以接收通知。</p>
                     <p>您也可以使用"立即发送通知"按钮手动触发邮件发送。</p>
                 </div>

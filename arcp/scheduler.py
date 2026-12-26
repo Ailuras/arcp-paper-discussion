@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 import atexit
 from flask_mail import Message
+from sqlalchemy import text
 from apscheduler.schedulers.background import BackgroundScheduler
 from arcp.extensions import db, mail
 from arcp.models import EmailConfig, Paper, SentNotification
@@ -30,17 +31,13 @@ def send_notification(app):
         # 计算应该发送通知的论文日期
         target_date = today + timedelta(days=config.days_before)
         
-        # 查找目标日期的论文
-        paper = Paper.query.filter(Paper.date == target_date).first()
-        if not paper:
-            return
-        
-        # 检查今天是否已经发送过这篇论文的通知
-        existing = SentNotification.query.filter_by(
-            paper_id=paper.id,
-            sent_date=today
-        ).first()
-        if existing:
+        # 多进程同时启动或触发定时器时，只有先拿到写锁的一方可以登记这次提醒。
+        db.session.execute(text('BEGIN IMMEDIATE'))
+        # 同日多篇合并发送，已通知的论文不重复发送。
+        sent = db.select(SentNotification.paper_id).where(SentNotification.sent_date == today)
+        papers = (Paper.query.filter(Paper.date == target_date, Paper.id.not_in(sent))
+                  .order_by(Paper.id).all())
+        if not papers:
             return
         
         # 获取收件人列表（填写了邮箱的成员）
@@ -48,29 +45,35 @@ def send_notification(app):
         if not recipients:
             return
         
-        # 获取后续3次的安排
-        future_papers = Paper.query.filter(Paper.date > paper.date).order_by(Paper.date).limit(3).all()
+        subject, text_body, html_body = build_notification_content(papers)
 
-        # 准备邮件内容（HTML + 纯文本兜底）
-        subject, text_body, html_body = build_notification_content(paper, future_papers)
-
+        reserved_ids = []
         try:
             msg = Message(
                 subject=subject,
-                recipients=recipients,
+                bcc=recipients,
                 body=text_body,
                 html=html_body,
                 sender=('ARCP讨论班', app.config['MAIL_DEFAULT_SENDER'])
             )
-            mail.send(msg)
-            
-            # 记录已发送，防止重复
-            notification = SentNotification(paper_id=paper.id, sent_date=today)
-            db.session.add(notification)
+            # 先提交占位，再连接邮件服务器，避免网络等待期间锁住排班和报销。
+            notices = [SentNotification(paper_id=p.id, sent_date=today) for p in papers]
+            db.session.add_all(notices)
+            db.session.flush()
+            ids = [notice.id for notice in notices]
             db.session.commit()
-            print(f"✓ 邮件通知已发送: {paper.title} ({paper.date})")
-        except Exception as e:
-            print(f"✗ 邮件发送失败: {str(e)}")
+            reserved_ids = ids
+            mail.send(msg)
+        except Exception as exc:
+            db.session.rollback()
+            if reserved_ids:
+                SentNotification.query.filter(SentNotification.id.in_(reserved_ids)).delete(
+                    synchronize_session=False
+                )
+                db.session.commit()
+            app.logger.error('论文讲解提醒发送或记录失败 (%s)', type(exc).__name__)
+        else:
+            app.logger.info('已发送 %s 的 %d 篇论文讲解提醒', target_date, len(notices))
 
 def init_scheduler(app):
     """初始化定时任务 - 每30分钟检查一次，确保不漏通知"""

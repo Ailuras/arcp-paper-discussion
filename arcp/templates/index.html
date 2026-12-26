@@ -1,160 +1,106 @@
 {% extends "base.html" %}
-
-{% block title %}首页 - ARCP论文讨论班{% endblock %}
-
+{% from "_schedule.html" import row, actions, submit, speaker_filter with context %}
+{% from "_member.html" import grade %}
+{% block title %}讨论排班 · 未来史学派{% endblock %}
 {% block content %}
-<div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h2>论文讲解安排表</h2>
-        {% if current_user.is_authenticated and current_user.is_admin %}
-        <div>
-            <a href="{{ url_for('main.add_paper') }}" class="btn btn-primary">添加安排</a>
-            <a href="{{ url_for('admin.new_round') }}" class="btn btn-outline-primary"
-               onclick="return confirm('将按成员顺序为新一轮排定讲解日期，确定继续吗？')">安排新轮</a>
-        </div>
-        {% endif %}
+{% set oracle_question = '猜猜下次组会还开吗？' %}
+{% set is_today = next_date == today %}
+<div id="schedule">
+    <div class="section-heading schedule-heading">
+        <h1><i class="pixel-icon calendar" aria-hidden="true"></i>讨论排班</h1><span class="rule"></span>
+        <button type="button" class="action primary" id="predict" aria-haspopup="dialog">
+            <img src="{{ url_for('static', filename='img/orb.svg') }}" alt="" width="24" height="24">
+            {{ oracle_question }}
+        </button>
     </div>
-    <div class="card-body">
-        {% if papers %}
-        <div class="table-responsive">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <div>
-                    <button id="toggle-expired" class="btn btn-sm btn-outline-secondary">
-                        <span id="toggle-expired-text">显示已过期安排</span>
-                        <span class="badge bg-secondary ms-1" id="expired-count">0</span>
-                    </button>
-                    
-                    {% if current_user.is_authenticated and current_user.is_admin %}
-                    <div class="btn-group ms-2">
-                        <a href="{{ url_for('admin.shift_papers', direction='forward') }}" class="btn btn-sm btn-outline-primary" onclick="return confirm('确定要将所有未过期安排顺延一周吗？')">顺延一周</a>
-                        <a href="{{ url_for('admin.shift_papers', direction='backward') }}" class="btn btn-sm btn-outline-primary" onclick="return confirm('确定要将所有未过期安排提前一周吗？')">提前一周</a>
-                    </div>
+    <section class="next-meeting">
+        <div class="meeting-summary">
+            <div class="meeting-date">
+                <div class="eyebrow">
+                    <span class="status-chip">{{ '今日组会' if is_today else '下次组会' }}</span>
+                    {% if featured %}
+                        {% set days = (next_date - today).days %}
+                        {{ '就是今天' if is_today else ('明天见' if days == 1 else '还有 ' ~ days ~ ' 天') }}
                     {% endif %}
-
                 </div>
-                <div class="legend">
-                    <span class="badge bg-success me-2">近期安排</span>
-                    <span class="badge bg-light text-dark border me-2">未来安排</span>
-                    <span class="badge bg-secondary">已过期</span>
-                </div>
+                <h2>
+                    {% if featured %}
+                    <time datetime="{{ next_date }}">
+                        {% if next_date.year != today.year %}<small>{{ next_date.year }} 年</small> {% endif %}{{ next_date.month }} 月 {{ next_date.day }} 日
+                    </time>
+                    <small>{{ weekdays[next_date.weekday()] }}</small>
+                    {% else %}时间待定{% endif %}
+                </h2>
             </div>
-            <table class="table table-hover" id="papers-table">
-                <thead>
-                    <tr>
-                        <th style="width: 90px;">时间</th>
-                        <th style="width: 100px;">讲解人</th>
-                        <th>论文标题</th>
-                        <th class="text-center" style="width: 120px;">PDF</th>
-                        <th class="text-center" style="width: 85px;">状态</th>
-                        <th class="text-center" style="width: 140px;">操作</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for paper in papers %}
-                    {% set is_expired = paper.date < today %}
-                    {% set is_upcoming = paper.date >= today and (paper.date - today).days <= 7 %}
-                    <tr class="{% if is_expired %}expired-row{% elif is_upcoming %}upcoming-row{% endif %}" data-expired="{{ 'true' if is_expired else 'false' }}">
-                        <td>
-                            <div class="date-display">
-                                <div class="date-main">
-                                    <span class="month">{{ paper.date.strftime('%m') }}月</span>
-                                    <span class="day">{{ paper.date.strftime('%d') }}日</span>
-                                </div>
-                                {% if paper.date.year != current_year %}
-                                <span class="year">{{ paper.date.year }}</span>
-                                {% endif %}
-                            </div>
-                        </td>
-                        <td class="presenter-cell">
-                            {% set presenter_member = presenter_grade.get(paper.presenter) %}
-                            <span class="presenter-name">{{ paper.presenter }}</span>
-                            {% if presenter_member %}
-                            <span class="grade-tag {{ presenter_member.grade_class }}">{{ presenter_member.grade_label }}</span>
-                            {% endif %}
-                        </td>
-                        <td class="title-cell">
-                            {% if not paper.title or paper.title == '待定' %}
-                            <span class="title-placeholder">待定</span>
-                            {% else %}
-                            {{ paper.title }}
-                            {% endif %}
-                        </td>
-                        <td class="action-cell text-center">
-                            {% if paper.has_pdf %}
-                            <a href="{{ url_for('main.download_paper_pdf', id=paper.id) }}" class="btn btn-sm btn-outline-primary">下载</a>
-                            {% else %}
-                            <span class="text-muted">—</span>
-                            {% endif %}
-                        </td>
-                        <td class="text-center">
-                            {% if is_expired %}
-                                <span class="badge bg-secondary">已过期</span>
-                            {% elif is_upcoming %}
-                                <span class="badge bg-success">近期</span>
-                            {% else %}
-                                <span class="badge bg-light text-dark border">未来</span>
-                            {% endif %}
-                        </td>
-                        <td class="action-cell text-center">
-                            <a href="{{ url_for('main.edit_paper', id=paper.id) }}" class="btn btn-sm btn-outline-primary me-1">编辑</a>
-                            {% if current_user.is_authenticated and current_user.is_admin %}
-                            <a href="{{ url_for('admin.delete_paper', id=paper.id) }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('确定要删除这条记录吗？')">删除</a>
-                            {% endif %}
-                        </td>
-
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+            {% if featured %}
+            <div class="meeting-talks">
+                {% for paper in featured %}
+                <div class="featured-paper" id="paper-{{ paper.id }}">
+                    <div class="byline"><b>{{ paper.presenter }}</b>{{ grade(grades.get(paper.owner_id)) }} 主讲 {{ actions(paper) }}</div>
+                    {% set pending = not paper.title or paper.title == '待定' %}
+                    <p class="meeting-title{% if pending %} pending{% endif %}">
+                        {% if not pending or paper.category != '其他' %}
+                        <span class="paper-category" data-category="{{ paper.category }}">{{ paper.category }}</span>
+                        {% endif %}
+                        {{ '论文题目待定' if pending else paper.title }}
+                    </p>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p>新一轮排期还没公布，先翻翻往期论文吧。</p>
+            <a class="action" href="{{ url_for('main.archive') }}">论文档案 →</a>
+            {% endif %}
         </div>
-        {% else %}
-        <div class="alert alert-info">
-            目前没有论文讲解安排，点击"添加安排"按钮添加。
-        </div>
-        {% endif %}
+        <img class="meeting-art" src="{{ url_for('static', filename='img/seminar.svg') }}"
+             width="768" height="512" alt="戴圆眼镜的猫咪在黑板前读论文">
+    </section>
+    {% if g.is_admin %}
+    <div class="organize">
+        <a href="{{ url_for('main.add_paper') }}">＋ 添加安排</a>
+        {{ submit(url_for('admin.new_round'), '安排新轮', '确定按成员顺序追加一轮排期？') }}
+        {{ submit(url_for('admin.shift_papers', direction='forward'), '顺延一周', '将今天及之后的所有安排顺延一周？') }}
+        {{ submit(url_for('admin.shift_papers', direction='backward'), '提前一周', '将今天及之后的所有安排提前一周？') }}
     </div>
+    {% endif %}
+    <section data-list class="schedule-list">
+        <div class="section-heading">
+            <h2>后续安排</h2>
+            <span class="rule"></span>
+            {% if later %}
+            <div class="filters">
+                <button data-filter="all" aria-pressed="true">全部 {{ later|length }}</button>
+                <button data-filter="pending" aria-pressed="false">待补题目</button>
+                {{ speaker_filter(speakers) }}
+            </div>
+            {% endif %}
+        </div>
+        {% for paper in later %}{{ row(paper) }}{% else %}<p class="muted">暂无更多安排。</p>{% endfor %}
+        <p class="muted empty" hidden>没有符合条件的安排。</p>
+    </section>
 </div>
-{% endblock %}
 
-{% block extra_js %}
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    // 初始化过期行数和折叠状态
-    const expiredRows = document.querySelectorAll('tr[data-expired="true"]');
-    const expiredCount = document.getElementById('expired-count');
-    const toggleBtn = document.getElementById('toggle-expired');
-    const toggleText = document.getElementById('toggle-expired-text');
-    
-    // 设置过期行数
-    expiredCount.textContent = expiredRows.length;
-    
-    // 默认隐藏过期行
-    let showExpired = false;
-    updateExpiredRowsVisibility();
-    
-    // 添加点击事件
-    toggleBtn.addEventListener('click', function() {
-        showExpired = !showExpired;
-        updateExpiredRowsVisibility();
-    });
-    
-    function updateExpiredRowsVisibility() {
-        expiredRows.forEach(row => {
-            row.style.display = showExpired ? 'table-row' : 'none';
-        });
-        
-        toggleText.textContent = showExpired ? '隐藏已过期安排' : '显示已过期安排';
-        toggleBtn.classList.toggle('btn-outline-secondary', !showExpired);
-        toggleBtn.classList.toggle('btn-secondary', showExpired);
-    }
-    
-    // 美化日期显示效果的额外交互
-    const dateDisplays = document.querySelectorAll('.date-display');
-    dateDisplays.forEach(display => {
-        display.addEventListener('mouseenter', function() {
-            this.style.cursor = 'default';
-        });
-    });
-});
-</script>
-{% endblock %} 
+<dialog id="oracle" aria-labelledby="oracle-title" data-url="{{ url_for('main.meeting_oracle') }}">
+    <button type="button" class="plain close-oracle" aria-label="关闭占卜">×</button>
+    <div class="oracle-label">✦　猫咪占卜所　✦</div>
+    <img class="crystal" width="76" height="76" src="{{ url_for('static', filename='img/orb.svg') }}" alt="">
+    <div aria-live="polite">
+        <h2 id="oracle-title">{{ oracle_question }}</h2>
+        <p id="fortune"></p>
+    </div>
+    <div class="fact" hidden>
+        <b id="oracle-date"></b>
+        <div id="oracle-speakers"></div>
+        <div class="oracle-odds">
+            <span>开会签 <strong id="chance"></strong></span>
+            <span>猫爪点数 <strong id="roll"></strong></span>
+        </div>
+        <div class="roll-meter" aria-hidden="true"><i></i></div>
+        <div id="oracle-rule"></div>
+        <div id="oracle-history"></div>
+        <div id="oracle-calendar"></div>
+    </div>
+    <button type="button" class="action primary" id="again">再抽一签 ↻</button>
+    <small>抽签仅供娱乐，实际安排以组内通知为准。</small>
+</dialog>
+{% endblock %}

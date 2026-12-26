@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% set heading = '编辑发表' if editing else '添加发表' %}
+{% block title %}{{ heading }} · 未来史学派{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/record-form.css') }}">
+{% endblock %}
+{% block content %}
+<section class="record-editor publication-editor">
+    <div class="section-heading">
+        <h1><i class="pixel-icon books" aria-hidden="true"></i>{{ heading }}</h1>
+        <span class="rule"></span>
+        {% if not editing or hidden_entry %}
+        <a href="{{ url_for('publications.manage') }}">返回发表管理 →</a>
+        {% else %}
+        <a href="{{ url_for('main.about', _anchor='work-' ~ paper.id) }}">返回发表列表 →</a>
+        {% endif %}
+    </div>
+    <p class="muted">请按正式发表版本填写论文信息。除代码仓库外均为必填项。</p>
+
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if editing %}<input type="hidden" name="edit_version" value="{{ paper.edit_version }}">{% endif %}
+        <div>
+            <label for="title">论文题目</label>
+            <textarea name="title" id="title" maxlength="500" rows="2" required
+                      placeholder="按正式发表版本填写完整题目">{{ values.get('title', '') }}</textarea>
+        </div>
+        <div>
+            <label for="authors">作者</label>
+            <textarea name="authors" id="authors" rows="3" maxlength="2000" required
+                      aria-describedby="authors-hint">{{ values.get('authors', '') }}</textarea>
+            <p id="authors-hint">按原文署名顺序填写，用逗号或换行分隔。须包含 Feifei Ma 或马菲菲，不加星号或单位。</p>
+        </div>
+        <div class="publication-venue">
+            <div>
+                <label for="venue">会议或期刊</label>
+                <input name="venue" id="venue" maxlength="100" required placeholder="例如 AAAI"
+                       value="{{ values.get('venue', '') }}">
+            </div>
+            <div>
+                <label for="year">发表年份</label>
+                <input name="year" id="year" type="number" min="1900" max="{{ current_year }}" inputmode="numeric"
+                       required placeholder="{{ current_year }}" value="{{ values.get('year', '') }}">
+            </div>
+        </div>
+        <fieldset>
+            <legend>研究方向</legend>
+            <div class="topic-options">
+                {% for topic in topics %}
+                <label>
+                    <input type="radio" name="topic" value="{{ topic }}" required
+                           {% if values.get('topic') == topic %}checked{% endif %}>
+                    <span>{{ topic }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <div>
+            <label for="url">DOI 或论文链接</label>
+            <input name="url" id="url" maxlength="2048" required spellcheck="false" autocapitalize="none"
+                   placeholder="10.… 或 https://…" value="{{ values.get('url', '') }}">
+        </div>
+        <div>
+            <label for="code">代码仓库 <small>选填</small></label>
+            <input name="code" id="code" type="url" pattern="https://.+" maxlength="2048" spellcheck="false"
+                   autocapitalize="none" placeholder="https://…" value="{{ values.get('code', '') }}">
+        </div>
+        <div class="editor-submit publication-submit">
+            <p>{{ '下架中的论文保存后仍不公开。' if hidden_entry else '保存后立即公开。' }}请勿填写联系方式或内部链接。</p>
+            <button type="submit" class="action primary">
+                {{ '保存修改' if editing else '提交并公开' }}
+            </button>
+        </div>
+    </form>
+    {% include '_edit_history.html' %}
+</section>
+{% endblock %}

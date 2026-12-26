@@ -1,0 +1,103 @@
+.claims, .claims-locked {
+    max-width: 960px;
+    margin: 2.5rem auto;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.claims-locked {
+    max-width: 580px;
+    padding: clamp(1.25rem, 5vw, 3rem) 1.25rem;
+    text-align: center;
+    background: var(--bg);
+    border: 2px solid var(--text);
+    border-radius: 12px;
+    box-shadow: 4px 4px var(--text);
+}
+
+.claims-locked h1, .claims h1 {
+    font-size: 1.65rem;
+    font-weight: 800;
+    margin: 0;
+}
+
+.claims-locked h1 { margin-block: 1rem; }
+.claims-locked p { color: var(--muted); line-height: 1.9; text-wrap: balance; }
+.claims-locked .action { margin-top: 1.25rem; }
+.claims h2 { font-size: 1.1rem; font-weight: 700; margin: 0; }
+.claims .card { margin-bottom: 1.5rem; padding: 1.25rem; }
+.claims .card p { margin: .5rem 0 1rem; color: var(--muted); font-size: .875rem; }
+
+.claims-heading, .claims-heading nav, .claims-summary, .claim-stamp, .claim-form {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.claims-heading { justify-content: space-between; }
+.claims-heading a { color: var(--brand); padding: .5rem .25rem; font-weight: 700; }
+.claims-period {
+    margin-top: 1.25rem;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .5rem;
+}
+
+.claims-period a {
+    background: var(--bg);
+    color: var(--text);
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: .65rem .125rem;
+}
+
+.claims-period a:hover { border-color: var(--brand); }
+.claims-period a[aria-current] {
+    color: #243046;
+    background: var(--gold, #ffdb79);
+    border-color: var(--text);
+    box-shadow: 2px 2px var(--text);
+}
+
+.claims-period small { font-size: .8rem; font-weight: 500; }
+.claims-summary { padding-block: 1.25rem; gap: .75rem 1.5rem; }
+.claims-summary button { margin-left: auto; }
+
+.claim-form > label { flex: 1 1 9rem; min-width: 0; }
+.claim-form .claim-purpose { flex: 3 1 18rem; }
+.claim-form :is(input, select) { margin-top: .375rem; }
+.claim-form :is(.form-control, .form-select) {
+    display: block; width: 100%; padding: .5rem .625rem; background: white;
+    border-radius: 6px; border: 1px solid #bdb7ae;
+}
+.claim-confirm input { margin-left: 0; width: 16px; height: 16px; accent-color: var(--brand); }
+.claim-entry summary { cursor: pointer; }
+.claim-form .claim-confirm { display: flex; gap: .5rem; flex: 1 1 75%; font-size: .875rem; }
+.claim-confirm input { flex-shrink: 0; }
+
+.claim-entry {
+    border-top: 1px dashed var(--border);
+    padding-block: 1rem;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: .75rem;
+    align-items: start;
+}
+
+.claim-entry > :is(div, p), .claim-entry details[open] { grid-column: 1 / -1; }
+.claim-entry > p { margin: 0; }
+.claim-stamp { font-size: .875rem; color: var(--muted); }
+.claim-entry summary { width: fit-content; color: var(--brand); font-weight: 600; padding: .3rem 0; }
+.claim-entry details[open] .claim-form { margin-top: 1rem; }
+.claim-entry > form { grid-column: 2; }
+@media (max-width: 640px) {
+    .claims { margin-block: 1.25rem; }
+    .claims-period small { display: block; font-size: .7rem; }
+    .claims-summary { font-size: .875rem; gap: .5rem .875rem; }
+    .claims-summary button { margin-left: 0; }
+    .claim-form button { width: 100%; }
+}

@@ -1,174 +1,128 @@
 {% extends "base.html" %}
 
-{% block title %}报销安排 - ARCP论文讨论班{% endblock %}
+{% block title %}报销安排 - ARCP 论文讨论班{% endblock %}
+
+{% macro claim_form(item=None) %}
+<form method="post" class="claim-form"
+      action="{{ url_for('main.edit_reimbursement_item', id=item.id) if item else url_for('main.add_reimbursement_item') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="year" value="{{ year }}">
+    <input type="hidden" name="quarter" value="{{ quarter }}">
+    {% if g.is_admin and not item %}
+    <label>报销人
+        <select class="form-select" name="member_name" required>
+            <option value="" selected disabled>请选择成员</option>
+            {% for member in members %}
+            <option value="{{ member.name }}">{{ member.name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    {% endif %}
+    <label>金额（元）
+        <input type="number" class="form-control" name="amount" min="0.01" max="10000" step="0.01"
+               value="{{ '%.2f'|format(item.amount) if item else '' }}" placeholder="0.00" required>
+    </label>
+    <label class="claim-purpose">报销内容及用途
+        <input type="text" class="form-control" name="content" maxlength="500"
+               value="{{ item.content if item else '' }}" placeholder="例如，论文实验的计算资源费用" required>
+    </label>
+    <label class="claim-confirm">
+        <input class="form-check-input" type="checkbox" name="reimbursement_confirmed" value="1" required>
+        <span>我确认已将发票、付款记录等材料交给负责人，报销信息将提交给相关老师审批。</span>
+    </label>
+    <button class="action primary" type="submit">{{ '保存修改' if item else '提交报销' }}</button>
+</form>
+{% endmacro %}
 
 {% block content %}
-<div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h2>报销安排</h2>
-        <div class="btn-group">
-            <a href="{{ url_for('main.reimbursements', year=year - 1) }}" class="btn btn-sm btn-outline-primary">{{ year - 1 }}</a>
-            <a href="{{ url_for('main.reimbursements') }}" class="btn btn-sm btn-outline-secondary">今年</a>
-            <a href="{{ url_for('main.reimbursements', year=year + 1) }}" class="btn btn-sm btn-outline-primary">{{ year + 1 }}</a>
-        </div>
+{% if not g.is_admin and not g.member %}
+<section class="claims-locked">
+    <svg viewBox="0 0 24 24" width="72" height="72" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges">
+        <path d="M8 2h8v2h2v2h1v5h2v11H3V11h2V6h1V4h2z"/>
+        <path fill="var(--bg)" d="M8 11V6h2V5h4v1h2v5z"/>
+        <path fill="var(--gold, #ffdb79)" d="M5 13h14v7H5z"/>
+        <path d="M11 15h2v4h-2z"/>
+        <path fill="#fff" d="M5 13h8v1H5zM5 14h1v3H5z"/>
+    </svg>
+    <h1>报销安排</h1>
+    <p>请用组员专属链接查看和提交报销。<br>链接丢失或失效时，请联系管理员。</p>
+    <a href="{{ url_for('admin.admin_login') }}" class="action">管理员登录</a>
+</section>
+{% else %}
+<section class="claims">
+    <div class="claims-heading">
+        <h1>{{ '报销安排' if g.is_admin else '我的报销' }}</h1>
+        <nav aria-label="选择报销年份">
+            {% if year > 1 %}
+            <a href="{{ url_for('main.reimbursements', year=year-1, quarter=quarter) }}" aria-label="上一年">←</a>
+            {% endif %}
+            <strong>{{ year }} 年</strong>
+            {% if year < 9999 %}
+            <a href="{{ url_for('main.reimbursements', year=year+1, quarter=quarter) }}" aria-label="下一年">→</a>
+            {% endif %}
+            {% if not is_current %}<a href="{{ url_for('main.reimbursements') }}">回到当季</a>{% endif %}
+        </nav>
     </div>
-    <div class="card-body">
-        <div class="reimbursement-year">
-            {{ year }} 年
-            <span class="badge bg-light text-dark border ms-2">当前季度：{{ current_reimbursement_year }} Q{{ current_reimbursement_quarter }}</span>
-        </div>
-        <div class="row g-3">
-            {% for quarter in quarters %}
-            <div class="col-md-6 col-xl-3">
-                <div class="quarter-card {% if quarter.is_current %}current-quarter{% endif %}">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div>
-                            <div class="quarter-label">{{ quarter.label }}</div>
-                            <div class="quarter-range">{{ quarter.date_range }}</div>
-                        </div>
-                        {% if quarter.is_current %}
-                        <span class="badge bg-success">当前</span>
-                        {% endif %}
-                    </div>
-                    <div class="quarter-owner">
-                        <span class="text-muted">负责人</span>
-                        <strong>{{ quarter.student or '待安排' }}</strong>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
 
-        {% for quarter in quarters %}
-        <div class="reimbursement-section">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h3>{{ quarter.label }} 报销事项</h3>
-                {% if quarter.is_current %}
-                <span class="badge bg-success">可添加</span>
-                {% else %}
-                <span class="badge bg-light text-dark border">仅查看</span>
-                {% endif %}
-            </div>
-
-            {% if quarter.is_current %}
-            <textarea id="reimbursementExport{{ quarter.number }}" class="visually-hidden">{{ quarter.export_text }}</textarea>
-            <form method="post" action="{{ url_for('main.add_reimbursement_item') }}" class="reimbursement-form">
-                <div class="reimbursement-form-header">
-                    <div>
-                        <div class="reimbursement-form-title">添加当前季度报销</div>
-                        <div class="text-muted small">同一用户当前季度只能提交一条；材料请私下给负责人。</div>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary copy-reimbursement-btn"
-                            data-target="reimbursementExport{{ quarter.number }}">复制当前季度报销信息</button>
-                </div>
-                <div class="row g-3 align-items-start">
-                <div class="col-md-3">
-                    <label class="form-label">用户</label>
-                    <select class="form-select" name="member_name" required>
-                        <option value="" selected disabled>请选择用户</option>
-                        {% for member in members %}
-                        <option value="{{ member.name }}">{{ member.name }}（{{ member.grade_label }}）</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label">报销金额</label>
-                    <input type="number" class="form-control" name="amount" min="0.01" max="10000" step="0.01" placeholder="0.00" required>
-                </div>
-                <div class="col-md-7">
-                    <label class="form-label">报销内容及用途</label>
-                    <input type="text" class="form-control" name="content" maxlength="500"
-                           placeholder="例如：用于 ISSTA 实验，最多 200 词" required>
-                </div>
-                <div class="col-md-10">
-                    <label class="reimbursement-confirmation">
-                        <input class="form-check-input" type="checkbox" name="reimbursement_confirmed" value="1" required>
-                        <span>我确认已将发票、付款记录、账单流水等材料给到负责人；该信息会交给相关老师审批。</span>
-                    </label>
-                </div>
-                <div class="col-md-2 d-grid">
-                    <button type="submit" class="btn btn-primary">添加</button>
-                </div>
-                </div>
-            </form>
-            {% endif %}
-
-            {% if quarter.reimbursement_items %}
-            <div class="table-responsive mt-3">
-                <table class="table table-hover align-middle reimbursement-items-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 120px;">用户</th>
-                            <th class="text-center" style="width: 120px;">金额</th>
-                            <th>报销内容及用途</th>
-                            <th class="text-center" style="width: 150px;">材料状态</th>
-                            <th class="text-center" style="width: 160px;">更新时间</th>
-                            {% if quarter.is_current %}
-                            <th class="text-center" style="width: 90px;">操作</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in quarter.reimbursement_items %}
-                        <tr>
-                            <td class="fw-semibold">{{ item.member_name }}</td>
-                            <td class="text-center fw-semibold">{{ "%g"|format(item.amount) }}</td>
-                            <td>{{ item.content }}</td>
-                            <td class="text-center">
-                                {% if item.materials_complete %}
-                                <span class="badge bg-success">已确认齐全</span>
-                                {% else %}
-                                <span class="badge bg-light text-dark border">未确认</span>
-                                {% endif %}
-                            </td>
-                            <td class="text-muted text-center">{{ item.updated_at.strftime('%Y-%m-%d') }}</td>
-                            {% if quarter.is_current %}
-                            <td class="text-nowrap action-cell text-center">
-                                <form method="post" action="{{ url_for('main.delete_reimbursement_item', id=item.id) }}" class="d-inline"
-                                      onsubmit="return confirm('确定删除 {{ item.member_name }} 的报销事项吗？')">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
-                                </form>
-                            </td>
-                            {% endif %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <div class="alert alert-info mb-0 mt-3">当前没有报销事项。</div>
-            {% endif %}
-        </div>
+    <nav class="claims-period" aria-label="选择报销季度">
+        {% for number, span in ranges.items() %}
+        <a href="{{ url_for('main.reimbursements', year=year, quarter=number) }}"
+           {% if quarter == number %}aria-current="page"{% endif %}>
+            Q{{ number }} <small>{{ span }}</small>
+        </a>
         {% endfor %}
-    </div>
-</div>
-{% endblock %}
+    </nav>
 
-{% block extra_js %}
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    document.querySelectorAll('.copy-reimbursement-btn').forEach(button => {
-        button.addEventListener('click', async function() {
-            const target = document.getElementById(this.dataset.target);
-            if (!target) {
-                return;
-            }
-            const text = target.value;
-            try {
-                await navigator.clipboard.writeText(text);
-                this.textContent = '已复制';
-            } catch (error) {
-                target.classList.remove('visually-hidden');
-                target.select();
-                document.execCommand('copy');
-                target.classList.add('visually-hidden');
-                this.textContent = '已复制';
-            }
-            setTimeout(() => {
-                this.textContent = '复制当前季度报销信息';
-            }, 1800);
-        });
-    });
-});
-</script>
+    <div class="claims-summary">
+        <strong>{{ '当前季度' if is_current else '仅查看' }}</strong>
+        {% if g.is_admin or is_current %}
+        <span>负责人　<b>{{ assignment.student if assignment and assignment.student else '待安排' }}</b></span>
+        {% endif %}
+        {% if g.is_admin %}
+        <span>{{ items|length }} 笔　合计 <b>¥ {{ '%.2f'|format(items|sum(attribute='amount')) }}</b></span>
+        {% if items %}
+        <textarea id="quarter-export" readonly hidden>{{ export_text }}</textarea>
+        <button type="button" class="action" data-copy="quarter-export">复制本季汇总</button>
+        {% endif %}
+        {% else %}
+        <span>报销人　<b>{{ g.member.name }}</b></span>
+        {% endif %}
+    </div>
+
+    {% if is_current and (g.is_admin or not items) %}
+    <div class="card card-body">
+        <h2>新增报销</h2>
+        <p class="small">每人每季度限报一条，当季可修改。</p>
+        {{ claim_form() }}
+    </div>
+    {% endif %}
+
+    {% for item in items %}
+    <article class="claim-entry">
+        <div class="claims-heading">
+            <h2>{{ item.member_name }}</h2>
+            <strong>¥ {{ '%.2f'|format(item.amount) }}</strong>
+        </div>
+        <p>{{ item.content }}</p>
+        <div class="claim-stamp">
+            <span>{{ '已确认交齐材料' if item.materials_complete else '材料待确认' }}</span>
+            <span>更新于 {{ item.updated_at.strftime('%Y-%m-%d') }}</span>
+        </div>
+        {% if is_current %}
+        <details>
+            <summary>修改报销</summary>
+            {{ claim_form(item) }}
+        </details>
+        <form method="post" action="{{ url_for('main.delete_reimbursement_item', id=item.id) }}"
+              data-confirm="确定删除 {{ item.member_name }} 的本季报销吗？">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="plain danger">删除</button>
+        </form>
+        {% endif %}
+    </article>
+    {% else %}
+        {% if not is_current or g.is_admin %}<p>本季度暂无报销记录。</p>{% endif %}
+    {% endfor %}
+</section>
+{% endif %}
 {% endblock %}

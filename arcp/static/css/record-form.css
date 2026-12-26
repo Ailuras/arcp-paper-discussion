@@ -1,0 +1,131 @@
+.record-editor { max-width: 800px; margin-inline: auto; }
+.record-editor > form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    margin-top: 22px;
+    padding: clamp(16px, 4vw, 32px);
+    background: var(--card-bg);
+    border: 1px solid var(--text);
+    border-radius: var(--radius);
+    box-shadow: 4px 4px #24304625;
+}
+.record-editor label, .record-editor legend {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 15px;
+    font-weight: 700;
+}
+.record-editor form p, .record-editor small {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--muted);
+}
+.record-editor #authors-hint { margin-top: 6px; }
+.record-editor input:not([type=radio], [type=checkbox], [type=hidden]),
+.record-editor select, .record-editor textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid #acb3be;
+    border-radius: 6px;
+    font: inherit;
+    color: inherit;
+    resize: vertical;
+}
+.record-editor textarea:focus-visible { outline: 3px solid #3c86c6; outline-offset: 4px; }
+.paper-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+.paper-fields > div { min-width: 0; }
+.paper-editor .presenter { display: flex; gap: 10px; align-items: center; }
+.paper-editor [type=file] { font-size: 14px; }
+.paper-editor [type=file]::file-selector-button {
+    color: var(--brand-dark);
+    background: var(--brand-soft);
+    border: 1px solid #7096ba;
+    border-radius: 5px;
+    margin-right: 10px;
+    padding: 5px 10px;
+    cursor: pointer;
+}
+.paper-editor .attachment { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+.paper-editor .attachment label { margin-bottom: 0; font-weight: 500; font-size: 14px; }
+.publication-venue, .topic-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 25%;
+    gap: 12px;
+}
+.record-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.record-editor legend { padding: 0; }
+.topic-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.topic-options label {
+    position: relative;
+    display: flex;
+    margin: 0;
+    cursor: pointer;
+    font-size: 14px;
+}
+.topic-options input { position: absolute; opacity: 0; }
+.topic-options span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    background: var(--bg);
+    overflow-wrap: anywhere;
+}
+.topic-options span::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    flex: none;
+    border: 2px solid var(--text);
+    background: white;
+    box-shadow: 1px 1px #24304644;
+}
+.topic-options label:hover span { border-color: var(--text); }
+.topic-options input:checked + span {
+    color: var(--text);
+    background: #fff0be;
+    border-color: var(--text);
+    box-shadow: 2px 2px var(--text);
+}
+.topic-options input:checked + span::before {
+    background: var(--text);
+    box-shadow: inset 0 0 0 2px var(--gold);
+}
+.topic-options input:focus-visible + span { outline: 3px solid #3c86c6; outline-offset: 3px; }
+.editor-submit {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--border);
+}
+.editor-submit p { margin-right: auto; }
+@media (max-width: 560px) {
+    .paper-fields { grid-template-columns: minmax(0, 1fr); }
+    .publication-venue { grid-template-columns: minmax(0, 1fr) 90px; }
+    .topic-options { grid-template-columns: 1fr; gap: 8px; }
+    .editor-submit button { width: 100%; }
+}
+@media (forced-colors: active) {
+    .topic-options input:checked + span::before { border-width: 6px; }
+}
+
+.edit-history { margin-top: 28px; overflow-wrap: anywhere; }
+.edit-history summary { font-weight: 700; cursor: pointer; color: var(--brand); }
+.edit-history > p { margin-block: 8px; font-size: 14px; color: var(--muted); }
+.edit-history form { display: grid; gap: 6px; padding-block: 14px; border-top: 1px dashed var(--border); }
+.edit-history button { justify-self: start; font-size: 14px; padding: 5px 12px; min-height: 38px; }

@@ -1,58 +1,27 @@
+import secrets
 import click
+from flask import current_app
 from flask.cli import with_appcontext
 from werkzeug.security import generate_password_hash
 from getpass import getpass
-from datetime import datetime
+from arcp.bootstrap import ensure_database
 from arcp.extensions import db
-from arcp.models import User, EmailConfig, Paper, Member, MeetingConfig
+from arcp.models import User, EmailConfig
 
 @click.command('db-init')
 @with_appcontext
 def db_init():
-    """初始化数据库并创建默认管理员和示例数据"""
-    db.create_all()
-    # 创建默认管理员账户
+    """初始化表结构和管理员，让管理员自行录入成员和排期。"""
+    ensure_database(current_app)
+    if not EmailConfig.query.first():
+        db.session.add(EmailConfig())
     if not User.query.filter_by(username='admin').first():
         admin = User(username='admin', is_admin=True)
-        admin.set_password('admin')
+        admin.set_password(secrets.token_urlsafe(32))
         db.session.add(admin)
-        
-        # 创建默认邮件配置
-        if not EmailConfig.query.first():
-            default_config = EmailConfig()
-            db.session.add(default_config)
+    db.session.commit()
+    click.echo('数据库初始化完成。首次使用请执行 flask change-password 设置管理员密码。')
 
-        # 创建默认每周开会日配置
-        if not MeetingConfig.query.first():
-            db.session.add(MeetingConfig())
-
-        # 添加示例成员（讲解人与邮箱绑定）
-        if not Member.query.first():
-            sample_members = [
-                Member(name='贾富琦', grade=5, email=None, order_index=0),
-                Member(name='韩瑞', grade=2, email=None, order_index=1),
-            ]
-            for member in sample_members:
-                db.session.add(member)
-
-        # 添加示例安排
-        sample_papers = [
-            Paper(
-                date=datetime.strptime('2024/9/9', '%Y/%m/%d').date(),
-                presenter='贾富琦',
-                title='A fast linear-arithmetic solver for DPLL(T)'
-            ),
-            Paper(
-                date=datetime.strptime('2024/9/16', '%Y/%m/%d').date(),
-                presenter='韩瑞',
-                title='Learning to solve SMT formulas'
-            )
-        ]
-        for paper in sample_papers:
-            db.session.add(paper)
-
-        db.session.commit()
-        print('数据库初始化完成!')
 
 @click.command('change-password')
 @with_appcontext

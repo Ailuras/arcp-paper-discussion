@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>星光沙漏与书卷</title>
+  <path fill="#25324d" d="M8 1h16v4h-2v4h-2v2h-2v2h2v2h2v3h6v2h3v10H19v1h-6v-1H1V20h3v-2h6v-3h2v-2h2v-2h-2V9h-2V5H8z"/>
+  <path fill="#ffbe5c" d="M10 2h12v1H10zM12 5h8v2h-8zm2 2h4v2h-4zm1 4h2v3h-2zm0 4h2v1h1v1h2v2h-8v-2h2v-1h1z"/>
+  <path fill="#fff9d6" d="M12 5h8v1h-8zm3 4h2v2h-2zm-3 6h2v2h-2zm6 0h2v2h-2z"/>
+  <path fill="#7da6ef" d="M3 22h26v6H18v1h-4v-1H3z"/>
+  <path fill="#25324d" d="M4 20h24v7h-9v1h-6v-1H4z"/>
+  <path fill="#fff6da" d="M5 20h6v1h3v1h1v5h-2v-1h-3v-1H5zm22 0h-6v1h-3v1h-1v5h2v-1h3v-1h5z"/>
+  <path fill="#f0b361" d="M6 22h5v1H6zm15 0h5v1h-5z"/>
+  <path fill="#4e77c4" d="M4 5h1v2h2v1H5v2H4V8H2V7h2zm22 6h2v2h2v1h-2v2h-2v-2h-2v-1h2z"/>
+  <path fill="#e99042" d="M26 4h2V2h1v2h2v1h-2v2h-1V5h-2zM5 14h2v2H5z"/>
+</svg>

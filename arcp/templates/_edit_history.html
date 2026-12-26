@@ -1,0 +1,22 @@
+{% if g.is_admin and paper and paper.edit_history %}
+<details class="edit-history">
+    <summary>恢复旧版本（{{ paper.edit_history|length }}）</summary>
+    <p>仅恢复下列公开内容。讲解人、附件、归属和公开状态保持不变。</p>
+    {% for entry in paper.edit_history %}
+    {% set old = entry['values'] %}
+    <form method="post" data-confirm="确定恢复这个版本？当前内容也会保留在历史中。">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="edit_version" value="{{ paper.edit_version }}">
+        <input type="hidden" name="restore" value="{{ entry.version }}">
+        <small>{{ entry.saved_at }} 修改前{% if loop.last %} · 初始版本{% endif %}</small>
+        <strong>{{ old.title or '题目待定' }}</strong>
+        {% if old.date %}
+        <p>{{ old.date }} · {{ old.category }}</p>
+        {% else %}
+        <p>{{ old.venue }} {{ old.year }} · {{ old.topic }}<br>{{ old.authors|join(', ') }}<br>{{ old.url }}{% if old.code %}<br>{{ old.code }}{% endif %}</p>
+        {% endif %}
+        <button type="submit" class="action">恢复此版</button>
+    </form>
+    {% endfor %}
+</details>
+{% endif %}

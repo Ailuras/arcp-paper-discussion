@@ -1,6 +1,7 @@
 """讨论班排期相关的业务逻辑。"""
 from datetime import date, timedelta
-from flask import render_template
+from pathlib import Path
+from flask import current_app, render_template
 from arcp.extensions import db
 from arcp.models import GRADE_MAX, GRADE_OTHER, Member, MeetingConfig, Paper, WEEKDAY_LABELS
 
@@ -8,6 +9,19 @@ SITE_URL = 'https://arcp.kylelv.com'
 
 # 安排新轮时，新建论文的占位标题
 PLACEHOLDER_TITLE = '待定'
+
+
+def discard_paper_pdf(filename):
+    """仅清理已不再被记录引用的文件。清理失败时保留已提交的修改。"""
+    if not filename:
+        return
+    if filename in ('.', '..') or Path(filename).name != filename:
+        current_app.logger.warning('跳过异常的论文附件路径')
+        return
+    try:
+        (Path(current_app.config['PAPER_UPLOAD_FOLDER']) / filename).unlink(missing_ok=True)
+    except OSError:
+        current_app.logger.warning('未能清理旧论文附件，请检查存储权限', exc_info=True)
 
 
 def ordered_members():
@@ -79,23 +93,33 @@ def _next_meeting_on_or_after(d, weekday):
     return d + timedelta(days=(weekday - d.weekday()) % 7)
 
 
-def _next_meeting_after(d, weekday):
-    days = (weekday - d.weekday()) % 7
-    return d + timedelta(days=days or 7)
+def week_start(day):
+    return day - timedelta(days=day.weekday())
+
+
+def check_schedule_weeks(dates):
+    """在 SQLite 写事务内检查受影响的自然周。旧库其他周的冲突不阻塞编辑。"""
+    weeks = {week_start(day) for day in dates}
+    if not weeks:
+        return
+    db.session.flush()
+    booked = set()
+    query = db.session.query(Paper.date).filter(
+        Paper.date.between(min(weeks), max(weeks) + timedelta(days=6))
+    )
+    for day, in query:
+        monday = week_start(day)
+        if monday in weeks and monday in booked:
+            raise ValueError(f'{monday:%Y/%m/%d} 这一周已有排班，每周只能安排一篇论文。')
+        booked.add(monday)
 
 
 def next_open_meeting_date():
-    """返回最近一个尚未排安排的开会日，用于新建安排时的默认日期。
-
-    从今天起（含今天）找到最近的开会日，若该开会日已有安排则顺延一周，
-    直到找到空闲的开会日。
-    """
-    weekday = get_meeting_weekday()
-    today = date.today()
-    candidate = _next_meeting_on_or_after(today, weekday)
-
-    scheduled = {p.date for p in Paper.query.filter(Paper.date >= today).all()}
-    while candidate in scheduled:
+    """返回最近一个整周尚未排班的开会日。"""
+    candidate = _next_meeting_on_or_after(date.today(), get_meeting_weekday())
+    dates = db.session.query(Paper.date).filter(Paper.date >= week_start(candidate))
+    booked = {week_start(day) for day, in dates}
+    while week_start(candidate) in booked:
         candidate += timedelta(weeks=1)
     return candidate
 
@@ -113,16 +137,20 @@ def schedule_new_round():
     today = date.today()
     last = Paper.query.order_by(Paper.date.desc()).first()
 
-    # 起始开会日：若已有未过期安排，则接在其后；否则从今天起最近的开会日
-    if last and last.date >= today:
-        start = _next_meeting_after(last.date, weekday)
-    else:
-        start = _next_meeting_on_or_after(today, weekday)
-
+    # 即使临时调到本周较早的日期，下一轮也从下一自然周开始。
+    earliest = max(today, week_start(last.date) + timedelta(weeks=1)) if last else today
+    start = _next_meeting_on_or_after(earliest, weekday)
+    dates = []
     for offset, member in enumerate(members):
         meeting_date = start + timedelta(weeks=offset)
-        db.session.add(Paper(date=meeting_date, presenter=member.name, title=PLACEHOLDER_TITLE))
-    db.session.commit()
+        dates.append(meeting_date)
+        db.session.add(Paper(date=meeting_date, owner_id=member.id, presenter=member.name, title=PLACEHOLDER_TITLE))
+    try:
+        check_schedule_weeks(dates)
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        return 0, str(exc)
 
     return len(members), f'已为 {len(members)} 位成员排好新一轮（自 {start.strftime("%Y/%m/%d")} 起）'
 
@@ -146,22 +174,25 @@ def _format_paper(paper):
     }
 
 
-def build_notification_content(paper, future_papers):
-    """构建通知邮件的主题、纯文本与 HTML 内容。
-
-    返回 (subject, text_body, html_body)，纯文本作为不支持 HTML 时的兜底。
-    """
-    main = _format_paper(paper)
+def build_notification_content(papers):
+    """合并同日讲解，后续排期按日期取三次，保留同一天的所有论文。"""
+    meeting_date = papers[0].date
+    future_dates = (db.select(Paper.date).where(Paper.date > meeting_date)
+                    .distinct().order_by(Paper.date).limit(3))
+    future_papers = (Paper.query.filter(Paper.date.in_(future_dates))
+                     .order_by(Paper.date, Paper.id).all())
+    talks = [_format_paper(p) for p in papers]
     upcoming = [_format_paper(p) for p in future_papers]
 
-    subject = f"论文讲解提醒：{main['date']}（{main['presenter']}）"
+    presenters = '、'.join(item['presenter'] for item in talks)
+    subject = f"论文讲解提醒：{talks[0]['date']}（{presenters}）"
 
     lines = [
         '提醒：下次论文讲解安排', '',
-        f"时间：{main['date']}（{main['weekday']}）",
-        f"讲解人：{main['presenter']}",
-        f"论文名称：{main['title']}", '',
+        f"时间：{talks[0]['date']}（{talks[0]['weekday']}）",
     ]
+    for item in talks:
+        lines.extend([f"讲解人：{item['presenter']}", f"论文名称：{item['title']}", ''])
     if upcoming:
         lines.append('后续安排：')
         for item in upcoming:
@@ -172,7 +203,7 @@ def build_notification_content(paper, future_papers):
 
     html_body = render_template(
         'email/notification.html',
-        main=main,
+        talks=talks,
         upcoming=upcoming,
         site_url=SITE_URL,
     )

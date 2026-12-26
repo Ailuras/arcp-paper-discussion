@@ -1,0 +1,9 @@
+{% macro avatar(person, size=80) -%}
+<svg class="member-cat" width="{{ size }}" height="{{ size }}" viewBox="0 0 40 40" shape-rendering="crispEdges" aria-hidden="true"{% if person.avatar_hue %} style="filter: hue-rotate({{ person.avatar_hue }}deg)"{% endif %}>
+    <use href="{{ url_for('static', filename='img/member-cats.svg', _anchor=person.avatar_style) }}"/>
+</svg>
+{%- endmacro %}
+
+{% macro grade(member) -%}
+{% if member %}<span class="grade-tag {{ member.grade_class }}">{{ member.grade_label }}</span>{% endif %}
+{%- endmacro %}

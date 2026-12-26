@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}组员专属链接 · ARCP{% endblock %}
+{% block content %}
+<section class="access-box">
+    <img src="{{ url_for('static', filename='img/cat.svg') }}" width="64" alt="">
+    {% if token %}
+    <h1>{{ member.name }} 的专属链接</h1>
+    <p>有效期 {{ days }} 天。持有链接的人可替该成员上传讲解 PDF、查看和操作个人报销，请仅私发给本人。离开此页后无法找回原链接。</p>
+    <input id="grant-url" value="{{ url_for('access.join') }}#{{ token }}" readonly aria-label="专属链接">
+    <button class="action primary" data-copy="grant-url">复制专属链接</button>
+    <a href="{{ url_for('admin.admin_dashboard', _anchor='members') }}">返回成员管理</a>
+    {% elif invalid %}
+    <h1>专属链接无效或已过期</h1>
+    <p>请联系管理员重新生成链接。</p>
+    <a href="{{ url_for('main.index') }}">返回讨论排班</a>
+    {% else %}
+    <h1>组员登录</h1>
+    <p id="join-hint">请打开管理员私发给你的专属链接，点击“进入我的讲解”即可登录，无需密码。链接有效期为 30 天，请勿转发。若未收到或链接已失效，请联系管理员。</p>
+    <noscript>请启用 JavaScript 后重新打开专属链接。</noscript>
+    <form action="{{ url_for('access.join') }}" id="join-form" method="post" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="token" autocomplete="off">
+        <button class="action primary">进入我的讲解</button>
+    </form>
+    {% endif %}
+</section>
+{% endblock %}
