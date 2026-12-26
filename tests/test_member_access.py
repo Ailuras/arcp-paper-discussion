@@ -265,8 +265,92 @@ class MemberAccessTest(unittest.TestCase):
         self.assertEqual(self.post(self.admin, '/', '/paper/delete/1').status_code, 302)
         self.assertFalse(list(Path(self.app.config['PAPER_UPLOAD_FOLDER']).glob('*.pdf')))
 
+    def test_profile_only_accepts_own_topic_and_homepage(self):
+        member = self.join(self.issue())
+        url = '/me/profile'
+        form = self.guest.get('/about').text
+        self.assertNotIn('编辑我的资料', form)
+        self.assertEqual(member.post(url, data={'topic': 'No CSRF'}).status_code, 400)
+        for client in (self.guest, self.admin):
+            self.assertEqual(self.post(client, '/join', url, topic='Changed').status_code, 403)
+        for field in ('member_id', 'owner_id', 'is_public', 'grade', 'name', 'email', 'avatar'):
+            self.assertEqual(self.post(member, '/me', url, **{field: '2'}).status_code, 403)
+        saved = self.post(member, '/me', url, topic='自动推理', homepage='https://example.org/home')
+        self.assertEqual(saved.location, '/me#profile')
+        self.assertNotIn('自动推理', self.guest.get('/about').text)
+        self.post(member, '/me', url, topic='不保存', homepage='javascript:alert(1)')
+        self.post(member, '/me', url, topic='A' * 101)
+        with self.app.app_context():
+            me = db.session.get(Member, 1)
+            self.assertEqual((me.topic, me.homepage), ('自动推理', 'https://example.org/home'))
+            self.assertEqual(db.session.get(Member, 2).topic, '')
+            self.assertFalse(me.is_public)
+            me.is_public = True
+            db.session.commit()
+        self.assertIn('自动推理', self.guest.get('/about').text)
+        self.post(member, '/me', url, topic='', homepage='')
+        about = self.guest.get('/about').text
+        for removed in ('自动推理', 'https://example.org/home', '研究主题待补充', '首次分享待定'):
+            self.assertNotIn(removed, about)
+        self.assertIn('href="/#paper-1"', about)
+        self.post(self.admin, '/admin', '/admin/member/1/revoke')
+        self.assertEqual(self.post(member, '/join', url, topic='Expired').status_code, 403)
+
+    def test_record_links_follow_member_ids_not_reused_names(self):
+        with self.app.app_context():
+            old = db.session.get(Member, 1)
+            old.name, old.is_public = '新姓名', True
+            db.session.add(Member(name='测试甲', is_public=True))
+            for paper in Paper.query.all():
+                paper.date = self.today - timedelta(weeks=paper.id)
+            db.session.commit()
+        cards = self.guest.get('/about').text.split('class="people">')[1].split('</div>\n<section')[0]
+        self.assertEqual(cards.count('讲解记录'), 1)
+        self.assertIn('/archive?member_id=1#records', cards)
+        self.assertNotIn('查看排期', cards)
+        archive = self.guest.get('/archive?member_id=1').text
+        self.assertIn('value="member-1" selected>新姓名', archive)
+        self.assertEqual(archive.count('data-speaker-key="member-1"'), 1)
+        self.assertIn('data-speaker-key="name-测试甲"', archive)
+        self.assertNotIn('data-speaker-key="member-2"', archive)
+        self.assertIn('data-speaker="测试甲"', archive)
+        self.post(self.admin, '/admin', '/admin/member/archive/1')
+        self.assertNotIn('member-1', self.guest.get('/archive?member_id=1').text)
+        self.assertNotIn('讲解记录', self.guest.get('/about').text)
+
+    def test_admin_distinguishes_original_speaker_and_new_member_with_same_name(self):
+        with self.app.app_context():
+            db.session.get(Member, 1).name = '现在的姓名'
+            db.session.commit()
+            db.session.add(Member(id=3, name='测试甲', grade=2))
+            db.session.commit()
+        path = '/paper/edit/1'
+        self.assertIn('value="1" selected>现在的姓名', self.admin.get(path).text)
+        self.post(self.admin, path, path, presenter_id='1', title='Retitled')
+        unbound = '/paper/edit/3'
+        self.assertIn('value="keep" selected>测试甲', self.admin.get(unbound).text)
+        self.post(self.admin, unbound, unbound, presenter_id='keep', title='Retitled, unbound')
+        with self.app.app_context():
+            paper = db.session.get(Paper, 1)
+            self.assertEqual((paper.owner_id, paper.presenter, paper.title), (1, '测试甲', 'Retitled'))
+            self.assertIsNone(db.session.get(Paper, 3).owner_id)
+        self.post(self.admin, unbound, unbound, presenter_id='3')
+        with self.app.app_context():
+            self.assertEqual(db.session.get(Paper, 3).owner_id, 3)
+
+    def test_admin_settings_deny_other_roles(self):
+        member = self.join(self.issue())
+        for client in (self.guest, member):
+            for view in ('/admin', '/admin/internal', '/admin/internal?panel=links'):
+                self.assertIn(client.get(view).status_code, (302, 401, 403))
+            for kind in ('category', 'topic', 'links'):
+                response = self.post(client, '/join', f'/admin/internal/{kind}',
+                                     action='add', name='Unauthorized', url='https://example.org')
+                self.assertIn(response.status_code, (302, 401, 403))
+        self.assertNotIn('Unauthorized', self.guest.get('/about').text)
+
     def test_admin_controls_cards_and_grades_without_exposing_email(self):
-        form = self.admin.get('/admin').text.split('action="/admin/member/add"', 1)[1].split('</form>', 1)[0]
+        form = self.admin.get('/admin/internal').text.split('action="/admin/member/add"', 1)[1].split('</form>', 1)[0]
         self.assertIn('name="is_public" value="1" checked', form)
         self.post(self.admin, '/admin', '/admin/member/add', name='隐藏组员', grade='4',
                   email='hidden@example.test', profile_form='1')
@@ -421,7 +505,7 @@ class MemberAccessTest(unittest.TestCase):
         self.assertNotIn('Paper B', self.guest.get('/me').text)
         other = self.app.test_client()
         self.assertEqual(self.post(other, '/join', '/join', token=token).status_code, 403)
-        self.assertIn('/admin/member/1/revoke', self.admin.get('/admin').text)
+        self.assertIn('/admin/member/1/revoke', self.admin.get('/admin/internal').text)
         self.post(self.guest, '/me', '/leave')
         with self.app.app_context():
             self.assertLess(MemberSignIn.query.one().expires_at, datetime.utcnow())

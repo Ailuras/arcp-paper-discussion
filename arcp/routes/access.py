@@ -13,6 +13,7 @@ from flask_mail import Message
 from sqlalchemy import text
 
 from arcp.extensions import db, mail
+from arcp.public_profiles import profile_fields
 from arcp.models import Member, MemberGrant, MemberSignIn, Paper
 
 access_bp = Blueprint('access', __name__)
@@ -83,7 +84,7 @@ def revoke(member_id):
     revoke_member(member_id)
     db.session.commit()
     flash('链接已撤销，原会话也已失效。', 'success')
-    return redirect(url_for('admin.admin_dashboard', _anchor='members'))
+    return redirect(url_for('admin.internal'))
 
 
 def _send_link(app, address):
@@ -174,6 +175,22 @@ def personal():
         return redirect(url_for('main.index'))
     papers = Paper.query.filter_by(owner_id=g.member.id).order_by(Paper.date.desc(), Paper.id).all()
     return render_template('personal.html', papers=papers)
+
+
+@access_bp.post('/me/profile')
+def update_profile():
+    if not g.member or request.files or set(request.form) - {'csrf_token', 'topic', 'homepage'}:
+        abort(403)
+    try:
+        fields = profile_fields(request.form, g.member)
+    except ValueError as exc:
+        flash(str(exc), 'warning')
+    else:
+        g.member.topic = fields['topic']
+        g.member.homepage = fields['homepage']
+        db.session.commit()
+        flash('个人资料已保存。', 'success')
+    return redirect(url_for('access.personal', _anchor='profile'))
 
 
 @access_bp.post('/leave')
