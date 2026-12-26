@@ -198,7 +198,7 @@
                 </form>
 
                 {% if members %}
-                <p class="small text-muted mb-3">专属链接有效期 30 天，持有者能查看该成员的报销。请先核对历史记录归属，再私发给本人。</p>
+                <p class="small text-muted mb-3">请核实组员邮箱和报销归属。组员可用登记邮箱登录，备用专属链接有效期 30 天。撤销会结束所有设备上的会话，停用成员请归档。</p>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
                         <thead>
@@ -231,16 +231,18 @@
                                 <td class="text-muted">{{ member.email or '—' }}</td>
                                 <td>
                                     <form method="post" class="d-inline" action="{{ url_for('access.issue', member_id=member.id) }}"
-                                          {% if member.id in grants %}data-confirm="重新生成后，旧链接和已有会话立即失效，确定继续？"{% endif %}>
+                                          {% if member.id in grants or member.id in email_logins %}data-confirm="重新生成后，旧链接和已有会话立即失效，确定继续？"{% endif %}>
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button class="btn btn-sm btn-outline-primary">{{ '重新生成' if member.id in grants else '生成链接' }}</button>
                                     </form>
-                                    {% if member.id in grants %}
+                                    {% if member.id in grants or member.id in email_logins %}
                                     <form method="post" class="d-inline" action="{{ url_for('access.revoke', member_id=member.id) }}" data-confirm="确定撤销此成员的链接及已有会话？">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button class="btn btn-sm btn-outline-danger">撤销</button>
                                     </form>
+                                    {% if member.id in grants %}
                                     <small class="d-block text-muted">{{ grants[member.id].expires_at.date() }} 到期 (UTC)</small>
+                                    {% endif %}
                                     {% endif %}
                                 </td>
                                 <td class="text-nowrap">

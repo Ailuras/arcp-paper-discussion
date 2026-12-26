@@ -307,7 +307,7 @@ main[aria-busy=true] { cursor: progress; }
 /* Archive */
 .tally { padding: 3px 12px; font-weight: bold; font-size: 14px; border-radius: 8px; }
 .search-bar { display: flex; gap: 10px; margin-bottom: 28px; }
-.search-bar input, .search-bar select, .access-box input { border-radius: 8px; border: 1px solid #bdb7ae; padding: 10px 12px; background: white; }
+.search-bar input, .search-bar select, .access-box input:not([type=checkbox]) { border-radius: 8px; border: 1px solid #bdb7ae; padding: 10px 12px; background: white; }
 .search-bar input { min-width: 0; flex: 1; }
 .archive-year + .archive-year { margin-top: 30px; }
 .archive-year h2 { color: #425575; font-size: 22px; }
@@ -411,7 +411,8 @@ main[aria-busy=true] { cursor: progress; }
 #oracle small { margin-top: 18px; color: var(--muted); }
 .access-box { margin: 30px auto; max-width: 100%; }
 .access-box p { margin-block: 16px; }
-.access-box input { width: 100%; margin-bottom: 18px; }
+.access-box input:not([type=checkbox]) { width: 100%; margin-bottom: 18px; }
+.access-box label { display: block; margin-bottom: 16px; font-size: 14px; }
 .access-box a { display: block; margin-top: 18px; }
 #members { scroll-margin: 30px; }
 @media (max-width: 1040px) {

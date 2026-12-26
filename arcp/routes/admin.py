@@ -8,7 +8,7 @@ from arcp.public_profiles import pick_avatar
 from arcp.routes.access import revoke_member
 from arcp.extensions import db, mail
 from arcp.models import (
-    User, Paper, Publication, EmailConfig, Member, MemberGrant, MeetingConfig, ReimbursementAssignment, ReimbursementItem,
+    User, Paper, Publication, EmailConfig, Member, MemberGrant, MemberSignIn, MeetingConfig, ReimbursementAssignment, ReimbursementItem,
     WEEKDAY_LABELS, GRADE_CHOICES, GRADE_MIN, GRADE_MAX, GRADE_OTHER,
 )
 from arcp.services import (
@@ -135,6 +135,8 @@ def admin_dashboard():
     return render_template(
         'admin_dashboard.html',
         email_config=email_config,
+        email_logins={row.member_id for row in db.session.query(MemberSignIn.member_id).filter(
+            MemberSignIn.expires_at > datetime.utcnow()).distinct()},
         grants={grant.member_id: grant for grant in MemberGrant.query.filter(
             MemberGrant.expires_at > datetime.utcnow()).all()},
         members=members,
@@ -298,7 +300,7 @@ def edit_member(id):
         flash(str(exc), 'warning')
         return redirect(url_for('admin.admin_dashboard', _anchor='members'))
 
-    if member.name != name:
+    if member.name != name or member.email != email:
         revoke_member(id)
     member.name = name
     member.grade = grade

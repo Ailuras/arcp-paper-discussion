@@ -77,3 +77,13 @@ class MemberGrant(db.Model):
     member_id = db.Column(db.Integer, db.ForeignKey('member.id'), primary_key=True)
     digest = db.Column(db.String(64), unique=True, nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
+
+
+class MemberSignIn(db.Model):
+    """邮箱登录链接兑换后，仅保留该设备的登录凭据和到期时间。"""
+    id = db.Column(db.Integer, primary_key=True)
+    member_id = db.Column(db.Integer, db.ForeignKey('member.id'), nullable=False, index=True)
+    digest = db.Column(db.String(64), unique=True, nullable=False)
+    requested_at = db.Column(db.DateTime, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    confirmed = db.Column(db.Boolean, nullable=False, default=False)

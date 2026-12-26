@@ -23,6 +23,9 @@ class Config:
         SECRET_KEY = secrets.token_hex(32)
     MAX_CONTENT_LENGTH = 21 * 1024 * 1024
     SESSION_COOKIE_SAMESITE = 'Lax'
+    SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE') == '1'
+    SESSION_REFRESH_EACH_REQUEST = False
+    MEMBER_LOGIN_ORIGIN = os.getenv('MEMBER_LOGIN_ORIGIN', '').rstrip('/')
     MAX_PDF_UPLOAD_SIZE = 20 * 1024 * 1024
     PAPER_UPLOAD_FOLDER = os.path.join(instance_path, 'uploads', 'papers')
     

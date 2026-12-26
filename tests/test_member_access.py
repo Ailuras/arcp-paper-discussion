@@ -13,8 +13,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from arcp import create_app
 from arcp.bootstrap import ensure_database
 from arcp.config import Config
-from arcp.extensions import db
-from arcp.models import Member, MemberGrant, Paper, ReimbursementItem, User
+from arcp.extensions import db, mail
+from arcp.models import Member, MemberGrant, MemberSignIn, Paper, ReimbursementItem, User
 
 
 class MemberAccessTest(unittest.TestCase):
@@ -26,6 +26,7 @@ class MemberAccessTest(unittest.TestCase):
         class TestConfig(Config):
             TESTING = True
             MAIL_SUPPRESS_SEND = True
+            MEMBER_LOGIN_ORIGIN = 'https://group.example.test'
             SECRET_KEY = 'test-session-only'
             SQLALCHEMY_DATABASE_URI = f'sqlite:///{tmp.name}/test.db'
             PAPER_UPLOAD_FOLDER = str(Path(tmp.name) / 'papers')
@@ -396,3 +397,68 @@ class MemberAccessTest(unittest.TestCase):
             self.assertNotIn('@example.test', response.text)
             if path == '/about':
                 self.assertNotIn('测试甲', response.text)
+
+    def request_email(self, address='member1@example.test'):
+        with patch('arcp.routes.access.mail_workers.submit', side_effect=lambda fn, *args: fn(*args)), \
+                mail.record_messages() as messages:
+            response = self.post(self.guest, '/join', '/join/email', email=address)
+            self.assertEqual(response.location, '/join')
+            self.assertIn('如邮箱已登记', self.guest.get('/join').text)
+        return messages
+
+    def email_token(self):
+        messages = self.request_email('Member1@example.test')
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0].recipients, ['member1@example.test'])
+        return re.search(r'https://group\.example\.test/join#([\w-]{43})', messages[0].body)[1]
+
+    def test_email_login_is_single_use_and_remember_is_optional(self):
+        token = self.email_token()
+        response = self.post(self.guest, '/join', '/join', token=token, remember='1')
+        self.assertEqual(response.location, '/me')
+        self.assertIn('Expires=', response.headers['Set-Cookie'])
+        self.assertIn('Paper A', self.guest.get('/me').text)
+        self.assertNotIn('Paper B', self.guest.get('/me').text)
+        other = self.app.test_client()
+        self.assertEqual(self.post(other, '/join', '/join', token=token).status_code, 403)
+        self.assertIn('/admin/member/1/revoke', self.admin.get('/admin').text)
+        self.post(self.guest, '/me', '/leave')
+        with self.app.app_context():
+            self.assertLess(MemberSignIn.query.one().expires_at, datetime.utcnow())
+        member = self.join(self.issue(2))
+        with member.session_transaction() as s:
+            self.assertFalse(s.permanent)
+
+    def test_email_requires_unique_active_address_and_has_send_limits(self):
+        self.assertEqual(self.guest.post('/join/email', data={}).status_code, 400)
+        self.assertFalse(self.request_email('unknown@example.test'))
+        with self.app.app_context():
+            db.session.get(Member, 2).email = 'MEMBER1@example.test'
+            db.session.commit()
+        self.assertFalse(self.request_email())
+        with self.app.app_context():
+            db.session.get(Member, 2).archived = True
+            db.session.commit()
+        self.assertEqual(len(self.request_email()), 1)
+        self.assertFalse(self.request_email())
+        with self.app.app_context():
+            now = datetime.utcnow()
+            MemberSignIn.query.update(dict(requested_at=now - timedelta(minutes=10)))
+            for i in range(5):
+                db.session.add(MemberSignIn(member_id=1, digest=str(i), requested_at=now - timedelta(hours=1),
+                                            expires_at=now - timedelta(minutes=45)))
+            db.session.commit()
+        self.assertFalse(self.request_email())
+
+    def test_email_expiry_and_profile_changes_end_access(self):
+        token = self.email_token()
+        with self.app.app_context():
+            MemberSignIn.query.one().expires_at = datetime.utcnow() - timedelta(seconds=1)
+            db.session.commit()
+        self.assertEqual(self.post(self.guest, '/join', '/join', token=token).status_code, 403)
+        self.post(self.admin, '/admin', '/admin/member/1/revoke')
+        member = self.join(self.email_token())
+        self.post(self.admin, '/admin', '/admin/member/edit/1', name='测试甲', grade='1',
+                  email='updated@example.test')
+        self.assertEqual(member.get('/me').location, '/')
+        self.assertFalse(self.request_email())

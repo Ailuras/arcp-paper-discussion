@@ -45,7 +45,8 @@
         <path fill="#fff" d="M5 13h8v1H5zM5 14h1v3H5z"/>
     </svg>
     <h1>报销安排</h1>
-    <p>请用组员专属链接查看和提交报销。<br>链接丢失或失效时，请联系管理员。</p>
+    <p>登录后可以查看和提交自己的报销。</p>
+    <a href="{{ url_for('access.join') }}" class="action primary">组员登录</a>
     <a href="{{ url_for('admin.admin_login') }}" class="action">管理员登录</a>
 </section>
 {% else %}

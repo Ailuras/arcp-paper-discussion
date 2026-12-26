@@ -11,15 +11,24 @@
     <a href="{{ url_for('admin.admin_dashboard', _anchor='members') }}">返回成员管理</a>
     {% elif invalid %}
     <h1>专属链接无效或已过期</h1>
-    <p>请联系管理员重新生成链接。</p>
+    <p>请重新申请登录链接或联系管理员。</p>
     <a href="{{ url_for('main.index') }}">返回讨论排班</a>
+    <a href="{{ url_for('access.join') }}">重新登录</a>
     {% else %}
     <h1>组员登录</h1>
-    <p id="join-hint">请打开管理员私发给你的专属链接，点击“进入我的讲解”即可登录，无需密码。链接有效期为 30 天，请勿转发。若未收到或链接已失效，请联系管理员。</p>
+    <p id="join-hint">{% if config.MEMBER_LOGIN_ORIGIN %}输入在小组登记的邮箱，获取一次性登录链接。也可以直接打开管理员私发的专属链接。{% else %}请打开管理员私发的专属链接。若未收到或链接已失效，请联系管理员。{% endif %}</p>
+    {% if config.MEMBER_LOGIN_ORIGIN %}
+    <form action="{{ url_for('access.request_link') }}" id="email-form" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="email" name="email" aria-label="登记邮箱" placeholder="登记邮箱" autocomplete="email" required maxlength="120">
+        <button class="action primary">发送登录链接</button>
+    </form>
+    {% endif %}
     <noscript>请启用 JavaScript 后重新打开专属链接。</noscript>
     <form action="{{ url_for('access.join') }}" id="join-form" method="post" hidden>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="token" autocomplete="off">
+        <label><input type="checkbox" name="remember" value="1"> 在此设备保持登录，最长 30 天</label>
         <button class="action primary">进入我的讲解</button>
     </form>
     {% endif %}

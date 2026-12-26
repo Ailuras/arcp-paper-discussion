@@ -13,6 +13,7 @@ if (grantURL) grantURL.value = new URL(grantURL.value, location.origin).href;
 const join = document.getElementById('join-form');
 if (join) {
     const hint = document.getElementById('join-hint');
+    const emailForm = document.getElementById('email-form');
     const instructions = hint.textContent;
     function readLink() {
         const token = location.hash.slice(1);
@@ -20,8 +21,9 @@ if (join) {
         const valid = /^[A-Za-z0-9_-]{43}$/.test(token);
         join.elements.token.value = valid ? token : '';
         join.hidden = !valid;
+        if (emailForm) emailForm.hidden = valid;
         hint.textContent = valid
-            ? '请确认这是管理员发给你本人的链接。继续后将切换当前登录身份。'
+            ? '请确认这是你本人申请或管理员私发给你的链接。公共设备请勿保持登录。'
             : instructions;
     }
     readLink();
