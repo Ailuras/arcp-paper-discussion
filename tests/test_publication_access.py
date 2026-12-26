@@ -98,16 +98,20 @@ class PublicationAccessTest(unittest.TestCase):
         for client in (self.guest, self.peer, self.owner, self.admin):
             page = client.get('/about').text
             self.assertNotIn('data-entry=', page)
-            self.assertIn(f'href="{self.path}/edit"', page)
-            self.assertEqual(page.count('>编辑发表</a>'), self.seed_count + 1)
+            self.assertEqual(f'href="{self.path}/edit"' in page, client is not self.guest)
+            self.assertEqual(page.count('>编辑发表</a>'), 0 if client is self.guest else self.seed_count + 1)
             self.assertEqual(ADD in page, client is self.admin)
             self.assertEqual(MANAGE in page, client is self.admin)
 
-    def test_guests_and_members_can_edit_visible_records_without_ownership_change(self):
+    def test_members_can_edit_visible_records_without_ownership_change(self):
         self.publish()
         self.assert_public(self.fields['title'])
         edit = self.path + '/edit'
-        for client, title in ((self.guest, 'Visitor update'), (self.peer, 'Member update'),
+        self.assertEqual(self.guest.get(edit).status_code, 403)
+        revised = dict(self.fields, title='Visitor update')
+        self.assertEqual(self.post(self.guest, edit, revised).status_code, 403)
+        self.assert_item()
+        for client, title in ((self.peer, 'Member update'),
                               (self.owner, 'Revised SMT Scheduling')):
             revised = dict(self.fields, title=title)
             self.assertNotIn(MANAGE, client.get(edit).text)
@@ -138,7 +142,7 @@ class PublicationAccessTest(unittest.TestCase):
                 self.assertEqual(Publication.query.count(), self.seed_count)
         self.publish()
         for forged in ({'owner_id': '2'}, {'visible': '0'}, {'source': 'changed'}, {'restore': '1'}):
-            response = self.post(self.guest, self.path + '/edit', dict(self.fields, title='Changed', **forged))
+            response = self.post(self.owner, self.path + '/edit', dict(self.fields, title='Changed', **forged))
             self.assertEqual(response.status_code, 403)
             self.assert_item()
 
@@ -154,15 +158,15 @@ class PublicationAccessTest(unittest.TestCase):
             seed = Publication.query.filter_by(owner_id=None).first()
             seed_id, original, source = seed.id, seed.public_fields(), seed.source
             path = f'/publications/{seed_id}/edit'
-        self.assertEqual(self.guest.get(path).status_code, 200)
-        response = self.post(self.guest, path, dict(self.fields, edit_version='1'), page=path)
+        self.assertEqual(self.owner.get(path).status_code, 200)
+        response = self.post(self.owner, path, dict(self.fields, edit_version='1'), page=path)
         self.assertEqual(response.location, f'/about#work-{seed_id}')
-        self.assertNotIn('edit-history', self.guest.get(path).text)
+        self.assertNotIn('edit-history', self.owner.get(path).text)
         self.assertIn('edit-history', self.admin.get(path).text)
         self.post(self.peer, path, dict(self.fields, title='Stale title', edit_version='1'), page=path)
         self.assert_public('Stale title', False)
         self.assert_public(self.fields['title'])
-        self.assertEqual(self.post(self.guest, path, dict(restore='1')).status_code, 403)
+        self.assertEqual(self.post(self.owner, path, dict(restore='1')).status_code, 403)
         self.assertEqual(self.post(self.admin, path, dict(restore='1', edit_version='2')).status_code, 302)
         with self.app.app_context():
             seed = db.session.get(Publication, seed_id)
@@ -174,7 +178,7 @@ class PublicationAccessTest(unittest.TestCase):
     def test_edit_history_is_bounded_and_keeps_first_version(self):
         self.publish()
         for index in range(13):
-            self.post(self.guest, self.path + '/edit', dict(self.fields, title=f'Revision {index}'))
+            self.post(self.owner, self.path + '/edit', dict(self.fields, title=f'Revision {index}'))
         with self.app.app_context():
             history = db.session.get(Publication, self.item_id).edit_history
             self.assertEqual(len(history), 10)
@@ -200,7 +204,7 @@ class PublicationAccessTest(unittest.TestCase):
         self.post(self.admin, self.path + '/hide', page=MANAGE)
         self.assert_item(visible=False)
         edit = self.path + '/edit'
-        for client in (self.guest, self.owner, self.peer):
+        for client in (self.owner, self.peer):
             self.assertEqual(client.get(edit).status_code, 404)
             self.assertEqual(self.post(client, edit, dict(self.fields, title='Changed')).status_code, 404)
             self.assert_item(visible=False)
@@ -218,9 +222,10 @@ class PublicationAccessTest(unittest.TestCase):
             new_id = Member.query.filter_by(name='Alice Example').one().id
         ensure_database(self.app)
         replacement = self.member_client(new_id)
-        for client in (replacement, self.owner):
-            self.post(client, self.path + '/edit', dict(self.fields, title='Changed'))
-            self.assert_item(title='Changed', owner_id=None)
+        edit = self.path + '/edit'
+        self.assertEqual(self.post(self.owner, edit, self.fields).status_code, 403)
+        self.post(replacement, edit, dict(self.fields, title='Changed'))
+        self.assert_item(title='Changed', owner_id=None)
 
     def test_hidden_seed_stays_hidden_after_initialization(self):
         with self.app.app_context():

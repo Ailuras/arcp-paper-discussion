@@ -119,26 +119,34 @@ class MemberAccessTest(unittest.TestCase):
             db.session.commit()
         self.assert_invalid(member, token)
 
-    def test_guest_and_member_can_reschedule_without_changing_ownership(self):
+    def test_guest_can_find_login_but_cannot_edit_schedule(self):
+        self.assertIn('href="/join"', self.guest.get('/').text)
+        self.assertIn('专属链接', self.guest.get('/join').text)
+        page = '/paper/edit/1'
+        self.assertEqual(self.guest.get(page).status_code, 403)
+        self.assertEqual(self.post(self.guest, '/join', page, title='Changed').status_code, 403)
+        self.assertIn('Paper A', self.guest.get('/').text)
+
+    def test_member_can_reschedule_without_changing_ownership(self):
         member = self.join(self.issue(2))
         page = '/paper/edit/1'
         next_week = self.today + timedelta(weeks=1)
         last_week = self.today - timedelta(weeks=1)
-        for client, day, location in ((self.guest, last_week, '/archive'), (member, next_week, '/')):
-            form = client.get(page)
+        for day, location in ((last_week, '/archive'), (next_week, '/')):
+            form = member.get(page)
             self.assertEqual(form.status_code, 200)
             self.assertIn('name="date"', form.text)
             for field in ('presenter', 'owner_id', 'pdf_file', 'remove_pdf'):
                 self.assertNotIn(f'name="{field}"', form.text)
             self.assertNotIn('member1@example.test', form.text)
             self.assertNotIn('测试乙', form.text)
-            response = self.post(client, page, page, title='Revised', date=day.isoformat(),
+            response = self.post(member, page, page, title='Revised', date=day.isoformat(),
                                  category='SAT 与 SMT')
             self.assertEqual(response.location, location + '#paper-1')
-            self.assertIn('Revised', client.get(location).text)
+            self.assertIn('Revised', member.get(location).text)
             for fields in ({'presenter': '测试乙'}, {'owner_id': '2'}, {'member_id': '2'},
                            {'remove_pdf': '1'}, {'pdf_file': (BytesIO(b'%PDF-1.7'), 'paper.pdf')}):
-                self.assertEqual(self.post(client, page, page, title='Invalid', **fields).status_code, 403)
+                self.assertEqual(self.post(member, page, page, title='Invalid', **fields).status_code, 403)
             with self.app.app_context():
                 papers = Paper.query.order_by(Paper.id).all()
                 self.assertEqual([p.title for p in papers], ['Revised', 'Paper B', 'Unbound'])
@@ -146,24 +154,26 @@ class MemberAccessTest(unittest.TestCase):
                                   papers[0].category), (1, '测试甲', day, 'SAT 与 SMT'))
 
     def test_public_edit_requires_csrf_and_valid_date(self):
+        member = self.join(self.issue())
         page = '/paper/edit/1'
-        self.assertEqual(self.guest.post(page, data={'title': 'Invalid'}).status_code, 400)
+        self.assertEqual(member.post(page, data={'title': 'Invalid'}).status_code, 400)
         for day in ('', '2000-02-31', '0001-01-01', 'not a date'):
-            self.post(self.guest, page, page, date=day, title='Invalid')
-        self.assertEqual(self.guest.get('/paper/edit/99').status_code, 404)
+            self.post(member, page, page, date=day, title='Invalid')
+        self.assertEqual(member.get('/paper/edit/99').status_code, 404)
         with self.app.app_context():
             self.assertEqual(db.session.get(Paper, 1).title, 'Paper A')
             self.assertEqual(Paper.query.count(), 3)
 
     def test_public_edit_blocks_stale_form_and_allows_admin_recovery(self):
+        member = self.join(self.issue())
         page = '/paper/edit/1'
-        original = self.guest.get(page).text
+        original = member.get(page).text
         self.assertIn('name="edit_version" value="1"', original)
-        self.post(self.guest, page, page, title='First change', edit_version='1', category='SAT 与 SMT')
-        self.post(self.guest, page, page, title='Stale change', edit_version='1')
-        self.assertNotIn('edit-history', self.guest.get(page).text)
-        self.assertIn('First change', self.guest.get(page).text)
-        self.assertEqual(self.post(self.guest, page, page, restore='1').status_code, 403)
+        self.post(member, page, page, title='First change', edit_version='1', category='SAT 与 SMT')
+        self.post(member, page, page, title='Stale change', edit_version='1')
+        self.assertNotIn('edit-history', member.get(page).text)
+        self.assertIn('First change', member.get(page).text)
+        self.assertEqual(self.post(member, page, page, restore='1').status_code, 403)
         self.assertIn('edit-history', self.admin.get(page).text)
         response = self.post(self.admin, page, page, restore='1', edit_version='2')
         self.assertEqual(response.status_code, 302)
@@ -194,7 +204,7 @@ class MemberAccessTest(unittest.TestCase):
         for client in (self.guest, member):
             self.assertEqual(client.get('/paper/add').status_code, 403)
             for action in ('/paper/add', '/paper/delete/1', '/papers/new_round', '/papers/shift/forward'):
-                response = self.post(client, '/paper/edit/1', action, date=self.today.isoformat(),
+                response = self.post(client, '/join', action, date=self.today.isoformat(),
                                      title='Extra', presenter='测试甲')
                 self.assertIn(response.status_code, (302, 403))
             with self.app.app_context():
@@ -218,17 +228,18 @@ class MemberAccessTest(unittest.TestCase):
         monday = self.today + timedelta(days=7 - self.today.weekday())
         sunday = monday + timedelta(days=6)
         add = '/paper/add'
+        member = self.join(self.issue())
         edit = '/paper/edit/1'
         self.post(self.admin, add, add, presenter='测试甲', date=monday.isoformat(), title='Booked')
         rejected = self.post(self.admin, add, add, presenter='测试乙', date=sunday.isoformat(), title='Extra')
         self.assertIn('每周只能安排一篇', rejected.text)
-        rejected = self.post(self.guest, edit, edit, date=sunday.isoformat(), title='Changed')
+        rejected = self.post(member, edit, edit, date=sunday.isoformat(), title='Changed')
         self.assertIn('每周只能安排一篇', rejected.text)
         with self.app.app_context():
             self.assertEqual(Paper.query.count(), 4)
             paper = db.session.get(Paper, 1)
             self.assertEqual((paper.date, paper.title, paper.edit_version), (self.today, 'Paper A', 1))
-        self.post(self.guest, edit, edit, date=(monday + timedelta(weeks=1)).isoformat())
+        self.post(member, edit, edit, date=(monday + timedelta(weeks=1)).isoformat())
         rejected = self.post(self.admin, edit, edit, restore='1')
         self.assertIn('每周只能安排一篇', rejected.text)
         with self.app.app_context():
@@ -316,11 +327,11 @@ class MemberAccessTest(unittest.TestCase):
         self.assertNotIn('name="pdf_file"', new_member.get('/paper/edit/1').text)
         self.assertNotIn('/paper/edit/1', new_member.get('/me').text)
 
-    def test_edit_links_are_direct_for_every_public_entry(self):
+    def test_schedule_edit_links_require_login(self):
         for client in (self.guest, self.join(self.issue(1)), self.admin):
             home = client.get('/').text
             self.assertNotIn('data-entry=', home)
-            self.assertEqual(home.count('href="/paper/edit/'), 3)
+            self.assertEqual(home.count('href="/paper/edit/'), 0 if client is self.guest else 3)
             self.assertEqual('/paper/add' in home, client is self.admin)
             self.assertEqual('/paper/delete/' in home, client is self.admin)
 

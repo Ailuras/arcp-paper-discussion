@@ -391,6 +391,8 @@ def add_paper():
 
 @main_bp.route('/paper/edit/<int:id>', methods=['GET', 'POST'])
 def edit_paper(id):
+    if not g.is_admin and not g.member:
+        abort(403)
     return _paper_form(db.get_or_404(Paper, id))
 
 

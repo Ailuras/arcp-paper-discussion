@@ -8,7 +8,7 @@
         <a class="action primary" href="{{ url_for('publications.add') }}">＋ 添加发表</a>
     </div>
     <p class="muted">
-        访客可直接编辑公开论文。下架后保留原记录，仅管理员可编辑或恢复。
+        已登录的组员可编辑公开论文。下架后保留原记录，仅管理员可编辑或恢复。
         <a href="{{ url_for('main.about', _anchor='publications') }}">查看公开列表 →</a>
     </p>
     {% for paper in papers %}

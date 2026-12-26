@@ -13,7 +13,9 @@
     {% elif paper.id in config.get('PREVIEW_PDF_IDS', ()) %}
     <a href="https://arcp.kylelv.com/paper/{{ paper.id }}/pdf" target="_blank" rel="noopener noreferrer" title="前往原站下载">PDF ↗</a>
     {% endif %}
+    {% if g.is_admin or g.member %}
     <a class="edit-link" href="{{ url_for('main.edit_paper', id=paper.id, personal=1 if request.endpoint == 'access.personal' else None) }}" aria-label="编辑论文 · {{ paper.date }} {{ paper.presenter }}">编辑论文</a>
+    {% endif %}
     {% if g.is_admin %}
     {{ submit(url_for('admin.delete_paper', id=paper.id), '删除', '确定删除 ' ~ paper.date ~ ' 的这条安排及其 PDF 吗？', 'danger') }}
     {% endif %}

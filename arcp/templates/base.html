@@ -45,10 +45,11 @@
                     <button class="plain">退出</button>
                 </form>
                 {% else %}
-                <a href="{{ url_for('admin.admin_login') }}">
+                <a href="{{ url_for('access.join') }}">
                     <svg class="pixel" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 1h6v1h1v5h-1v1H5V7H4V2h1Zm1 2v3h4V3ZM4 9h8v1h2v1h1v4h-2v-3h-2v-1H5v1H3v3H1v-4h1v-1h2Z" fill-rule="evenodd"/></svg>
-                    管理员登录
+                    组员登录
                 </a>
+                <a href="{{ url_for('admin.admin_login') }}">管理员登录</a>
                 {% endif %}
             </div>
         </div>

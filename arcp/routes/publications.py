@@ -1,4 +1,4 @@
-"""访客可编辑已公开的发表，管理员负责新增、下架和恢复。"""
+"""组员可编辑已公开的发表，管理员负责新增、下架和恢复。"""
 from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
@@ -16,7 +16,7 @@ publications_bp = Blueprint('publications', __name__, url_prefix='/publications'
 
 @publications_bp.before_request
 def require_access():
-    if request.endpoint != 'publications.edit' and not g.is_admin:
+    if not g.is_admin and not (g.member and request.endpoint == 'publications.edit'):
         abort(403)
 
 

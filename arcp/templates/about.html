@@ -53,7 +53,9 @@
             <a href="{{ pub.url }}" target="_blank" rel="noopener noreferrer">论文 ↗</a>
             {% if pub.code %}<a href="{{ pub.code }}" target="_blank" rel="noopener noreferrer">代码 ↗</a>{% endif %}
             {% if pub.code_status %}<small>代码{{ pub.code_status }}</small>{% endif %}
+            {% if g.is_admin or g.member %}
             <a class="edit-link" href="{{ url_for('publications.edit', id=pub.id) }}" aria-label="编辑发表 · {{ pub.title }}">编辑发表</a>
+            {% endif %}
         </div>
     </article>
     {% endfor %}

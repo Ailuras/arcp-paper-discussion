@@ -25,5 +25,5 @@ class Editable:
             history = self.edit_history or []
         snapshot = dict(version=self.edit_version, values=before,
                         saved_at=datetime.now().strftime('%Y-%m-%d %H:%M'))
-        # 保留首次修改前的原稿及最近 9 个旧版本，避免匿名编辑使历史无限增长。
+        # 保留首次修改前的原稿及最近 9 个旧版本。
         self.edit_history = [snapshot, *(history[:8] + history[-1:] if len(history) >= 10 else history)]

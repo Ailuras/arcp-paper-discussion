@@ -12,14 +12,21 @@ const grantURL = document.getElementById('grant-url');
 if (grantURL) grantURL.value = new URL(grantURL.value, location.origin).href;
 const join = document.getElementById('join-form');
 if (join) {
-    const token = location.hash.slice(1);
-    history.replaceState(null, '', location.pathname);
-    if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
-        join.elements.token.value = token;
-        document.getElementById('join-hint').textContent =
-            '请确认这是管理员发给你本人的链接。继续后将切换当前登录身份。';
-        join.hidden = false;
+    const hint = document.getElementById('join-hint');
+    const instructions = hint.textContent;
+    function readLink() {
+        const token = location.hash.slice(1);
+        history.replaceState(null, '', location.pathname);
+        const valid = /^[A-Za-z0-9_-]{43}$/.test(token);
+        join.elements.token.value = valid ? token : '';
+        join.hidden = !valid;
+        hint.textContent = valid
+            ? '请确认这是管理员发给你本人的链接。继续后将切换当前登录身份。'
+            : instructions;
     }
+    readLink();
+    // 在组员登录说明页打开完整链接时，浏览器只切换片段，不会重新加载页面。
+    window.addEventListener('hashchange', readLink);
 }
 
 document.addEventListener('click', async event => {

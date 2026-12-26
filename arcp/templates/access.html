@@ -14,8 +14,9 @@
     <p>请联系管理员重新生成链接。</p>
     <a href="{{ url_for('main.index') }}">返回讨论排班</a>
     {% else %}
-    <h1>组员入口</h1>
-    <p id="join-hint">请在浏览器中打开管理员私发的完整链接。</p>
+    <h1>组员登录</h1>
+    <p id="join-hint">请打开管理员私发给你的专属链接，点击“进入我的讲解”即可登录，无需密码。链接有效期为 30 天，请勿转发。若未收到或链接已失效，请联系管理员。</p>
+    <noscript>请启用 JavaScript 后重新打开专属链接。</noscript>
     <form action="{{ url_for('access.join') }}" id="join-form" method="post" hidden>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="token" autocomplete="off">
