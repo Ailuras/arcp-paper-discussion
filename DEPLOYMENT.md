@@ -10,6 +10,13 @@
 
 ---
 
+## 从当前公开站升级
+
+1. 暂停旧服务的写入和定时任务，备份整个 `instance/` 目录（含 SQLite 数据库和附件），另行保管环境变量。先用副本演练。回退时停止新版服务，一起恢复旧代码和升级前的备份。
+2. 新版首次启动会按姓名匹配原排班和报销归属。每季报销按成员编号限一笔，既有记录的姓名、金额和附件字段保持原样。在后台核对成员年级、公开状态和归属后，再发放个人专属链接。升级不会自动修改排班日期。
+3. **上线后手动核对 2025 年 9 月的两次组会。** 在「论文档案」搜索 `HardCore Generation`。如果师朗辰和谭思成仍同在 9 月 12 日，且 9 月 15 日至 21 日没有其他排期，点谭思成的「编辑论文」，只把日期改为 **2025-09-19**，保留题目和附件。师朗辰的 `Disjoint projected enumeration` 保留在 **2025-09-12**。如果已改好就跳过，记录不匹配或目标周已占用时先核实。
+4. 清空筛选，在长卷点选这两周，确认月历的 12 日和 19 日分别指向师朗辰、谭思成，论文总数不变。用未登录窗口确认报销明细和邮箱不可见。
+
 ## 一、传统部署
 
 ### 部署前准备
@@ -29,16 +36,16 @@ uv sync
 
 ### 2. 配置环境变量
 
-将 `.env.example` 复制为 `.env` 并编辑其中的配置：
+将 `instance/.env.example` 复制为 `.env` 并编辑其中的配置：
 
 ```bash
-cp .env.example .env
+cp instance/.env.example .env
 ```
 
 编辑 `.env` 文件，填入您的实际配置：
 
 ```
-SECRET_KEY=生成一个安全的随机密钥
+SECRET_KEY=使用至少32字符的随机密钥并在各进程间保持一致
 MAIL_SERVER=您的邮件服务器地址
 MAIL_PORT=邮件服务器端口
 MAIL_USERNAME=邮箱用户名
@@ -50,6 +57,7 @@ MAIL_DEFAULT_SENDER=发件人邮箱
 
 ```bash
 uv run flask db-init
+uv run flask change-password
 ```
 
 ### 4. 使用 Gunicorn 部署（Linux）
@@ -143,10 +151,10 @@ sudo systemctl start paper-schedule
 
 ### 1. 准备环境变量
 
-将 `.env.example` 复制为 `.env` 并编辑其中的配置：
+将 `instance/.env.example` 复制为 `.env` 并编辑其中的配置：
 
 ```bash
-cp .env.example .env
+cp instance/.env.example .env
 ```
 
 填入您的实际配置（同上文的环境变量说明）。
@@ -157,12 +165,7 @@ cp .env.example .env
 docker-compose up -d
 ```
 
-此命令将：
-
-- 构建 Docker 镜像
-- 创建并启动容器
-- 初始化数据库（如果是首次运行）
-- 在后台运行服务
+仓库中的 `docker-compose.yml` 使用预构建镜像 `komqaq/arcp-paper-discussion:latest`。请确认镜像包含目标提交。首次运行会初始化数据库。
 
 ### 3. 访问系统
 
@@ -172,12 +175,9 @@ docker-compose up -d
 http://localhost:5001
 ```
 
-初始管理员账号：
+部署后任何访客都可以修改现有排班日期、题目、分类及已公开的发表信息，保存后立即公开。管理员可在编辑页恢复单条记录的旧版本。请定期备份数据库和附件。
 
-- 用户名：admin
-- 密码：admin
-
-**重要：** 首次登录后请立即修改管理员密码！（参见 README 的安全指南）
+首次部署或升级旧默认密码时，用 `docker compose exec web flask change-password` 为 `admin` 设置密码。默认密码无法登录。升级前请参阅 README 的数据备份、成员归属及专属链接说明。
 
 ### 4. 管理容器
 
@@ -201,18 +201,31 @@ docker-compose restart
 
 ### 数据持久化
 
-系统数据保存在 `./instance` 目录下（与本地运行一致），包括 SQLite 数据库文件。如需备份数据，只需复制 `instance` 目录即可。
+系统数据保存在 `./instance` 目录下。请先停止写入，再复制完整目录。
 
 ### 系统升级
 
-```bash
-# 拉取最新代码
-git pull
+如已发布新镜像，备份后拉取并启动已发布版本。
 
-# 重新构建并启动容器
-docker-compose down
-docker-compose up -d --build
+```bash
+docker compose pull web
+docker compose up -d
 ```
+
+如需使用当前检出的源码，先在部署目录创建 `compose.local.yml`，让 Compose 从本地构建。默认配置只有 `image`，单独传入 `--build` 不会构建本地源码。
+
+```yaml
+services:
+  web:
+    image: arcp-paper-discussion:local
+    build: .
+```
+
+```bash
+docker compose -f docker-compose.yml -f compose.local.yml up -d --build
+```
+
+后续管理该版本时沿用这两个 `-f` 参数。完成后按文首升级步骤核对数据。
 
 ### 常见问题
 

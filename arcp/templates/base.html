@@ -1,71 +1,71 @@
 <!DOCTYPE html>
+{% set navigable = request.endpoint in ('main.index', 'main.archive', 'main.about', 'main.reimbursements', 'access.personal') %}
+{% set tab_styles = {'main.archive': 'chronicle', 'main.reimbursements': 'reimbursements'} %}
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}ARCP论文讨论班{% endblock %}</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}ARCP 论文讨论班{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='img/timebook.svg') }}">
+    {% if request.blueprint == 'admin' %}
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css"
+          integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
+    {% endif %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% if navigable or request.endpoint in ('main.add_paper', 'main.edit_paper') %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/speaker.css') }}">
+    {% endif %}
+    {% if request.endpoint in tab_styles %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ tab_styles[request.endpoint] ~ '.css') }}">
+    {% endif %}
     {% block extra_css %}{% endblock %}
+    {% for module in ('navigation', 'speaker', 'chronicle') %}
+    <link rel="modulepreload" href="{{ url_for('static', filename='js/' ~ module ~ '.js') }}">
+    {% endfor %}
+    <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-        <div class="container">
-            <a class="navbar-brand" href="{{ url_for('main.index') }}">ARCP论文讨论班</a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto">
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('main.index') }}">首页</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('main.reimbursements') }}">报销安排</a>
-                    </li>
-                </ul>
-                <ul class="navbar-nav">
-                    {% if current_user.is_authenticated and current_user.is_admin %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('admin.admin_dashboard') }}">管理后台</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('admin.admin_logout') }}">退出登录</a>
-                    </li>
-                    {% else %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('admin.admin_login') }}">管理员登录</a>
-                    </li>
-                    {% endif %}
-                </ul>
+    <header class="site-header">
+        <div class="wrap site-nav">
+            <a class="wordmark" href="{{ url_for('main.index') }}">
+                <img src="{{ url_for('static', filename='img/timebook.svg') }}" alt="" width="44" height="44">
+                <span>未来史学派<small>ARCP 论文讨论班</small></span>
+            </a>
+            <nav aria-label="主导航" class="tabs">
+                <a href="{{ url_for('main.index') }}"{% if request.endpoint == 'main.index' %} aria-current="page"{% endif %}>讨论排班</a>
+                {% for endpoint, label in [('main.archive','论文档案'),('main.reimbursements','报销安排'),('main.about','关于我们')] %}
+                <a href="{{ url_for(endpoint) }}"{% if endpoint in tab_styles %} data-style="{{ url_for('static', filename='css/' ~ tab_styles[endpoint] ~ '.css') }}"{% endif %}{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+                {% endfor %}
+            </nav>
+            <div class="account">
+                {% if g.is_admin or g.member %}
+                <a href="{{ url_for('admin.admin_dashboard' if g.is_admin else 'access.personal') }}"{% if g.member %} data-personal{% endif %}>{{ '管理后台' if g.is_admin else '我的讲解' }}</a>
+                <form action="{{ url_for('admin.admin_logout' if g.is_admin else 'access.leave') }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="plain">退出</button>
+                </form>
+                {% else %}
+                <a href="{{ url_for('admin.admin_login') }}">
+                    <svg class="pixel" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 1h6v1h1v5h-1v1H5V7H4V2h1Zm1 2v3h4V3ZM4 9h8v1h2v1h1v4h-2v-3h-2v-1H5v1H3v3H1v-4h1v-1h2Z" fill-rule="evenodd"/></svg>
+                    管理员登录
+                </a>
+                {% endif %}
             </div>
         </div>
-    </nav>
-
-
-    <div class="container mt-4">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                    <div class="alert alert-{{ category }} alert-dismissible fade show">
-                        {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                    </div>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
-
+    </header>
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="wrap notice notice-{{ category }}" role="status">{{ message }}<button class="plain" data-dismiss aria-label="关闭提示">×</button></div>
+    {% endfor %}
+    <main class="{% block layout %}wrap content{% endblock %}"{% if navigable %} data-view="{{ request.endpoint }}" tabindex="-1"{% endif %}>
         {% block content %}{% endblock %}
-    </div>
-
-    <footer class="mt-5 py-3 bg-light text-center">
-        <div class="container">
-            <p class="mb-0">© {{ current_year_global }} ARCP论文讨论班</p>
-        </div>
+    </main>
+    <footer class="site-footer">
+        <div class="wrap"><span>© {{ current_year_global }} 未来史学派 · ARCP 论文讨论班</span><a href="{{ url_for('main.about', _anchor='friends') }}">友情链接 →</a></div>
     </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% if request.endpoint == 'admin.admin_dashboard' %}
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-kenU1KFdBIe4zVF0s0G1M5b4hcpxyD9F7jL+jjXkk+Q2h455rYXK/7HAuoJl+0I4" crossorigin="anonymous"></script>
+    {% endif %}
     {% block extra_js %}{% endblock %}
 </body>
-</html> 
+</html>

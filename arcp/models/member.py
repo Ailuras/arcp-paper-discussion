@@ -1,4 +1,5 @@
 from arcp.extensions import db
+from arcp.public_profiles import CAT_STYLES
 
 # 年级取值范围：0~8；0 表示未入学，9 表示“其他”
 GRADE_MIN = 0
@@ -18,6 +19,20 @@ class Member(db.Model):
     order_index = db.Column(db.Integer, nullable=False, default=0)
     # 归档标记：已毕业成员归档后不参与下拉、排轮与通知，但保留历史记录
     archived = db.Column(db.Boolean, nullable=False, default=False)
+
+    # 未经管理员确认的旧成员默认不展示。归档只暂停展示，保留原有选择。
+    is_public = db.Column(db.Boolean, nullable=False, default=False, server_default='0')
+    avatar = db.Column(db.Integer)
+    topic = db.Column(db.String(100), nullable=False, default='', server_default='')
+    homepage = db.Column(db.String(2048), nullable=False, default='', server_default='')
+
+    @property
+    def avatar_style(self):
+        return CAT_STYLES[(self.avatar or 0) % len(CAT_STYLES)]
+
+    @property
+    def avatar_hue(self):
+        return ((self.avatar or 0) // len(CAT_STYLES) * 137) % 360
 
     @property
     def grade_label(self):
@@ -55,3 +70,10 @@ class Member(db.Model):
             return -int(self.grade)
         except (TypeError, ValueError):
             return 0
+
+
+class MemberGrant(db.Model):
+    """一个在册成员最多一条有效邀请。数据库不保存明文链接。"""
+    member_id = db.Column(db.Integer, db.ForeignKey('member.id'), primary_key=True)
+    digest = db.Column(db.String(64), unique=True, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)

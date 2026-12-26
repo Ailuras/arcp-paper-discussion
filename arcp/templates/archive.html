@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_schedule.html" import row, speaker_filter, category_filter with context %}
+{% block title %}论文档案 · 未来史学派{% endblock %}
+{% block content %}
+<section class="archive" data-list>
+    <div class="section-heading">
+        <h1><i class="pixel-icon books"></i>论文档案</h1><span class="rule"></span>
+        <span class="tally" aria-live="polite"><span id="count">{{ count }}</span> 篇</span>
+    </div>
+    {% if years %}
+    <section class="history-strip" aria-label="组会长卷" data-from="{{ first_day }}" data-until="{{ yesterday }}">
+        <div class="ribbon-header">
+            <div class="ribbon-heading">
+                <h2>组会长卷</h2>
+                <span>{{ active_weeks }} 周有组会 · {{ empty_weeks }} 周无排期</span>
+            </div>
+            <div class="legend category-legend" role="group" aria-label="论文分类图例">
+                {% for category in categories %}
+                <span><i class="block met" data-category="{{ category }}"></i>{{ category }}</span>
+                {% endfor %}
+                <span><i class="block vacant"></i>无排期</span>
+            </div>
+        </div>
+        <div class="chronicle">
+            {% for year, weeks in ribbons %}
+            <div class="year-strip">
+                <strong>{{ year }}</strong>
+                <div class="week-grid">
+                {% for week in weeks %}
+                    {% set label = week.start.strftime('%Y/%m/%d') ~ ' – ' ~ week.end.strftime('%m/%d') %}
+                    {% set description -%}
+                        {% for paper in week.papers -%}
+                            {{ paper.presenter }}（{{ paper.category }}）{{ '、' if not loop.last }}
+                        {%- else -%}
+                            {{ '本周尚未结束' if week.state == 'partial' else '本周无排期' }}
+                        {%- endfor %}
+                    {%- endset %}
+                    <button class="week" type="button" data-start="{{ week.start }}" data-end="{{ week.end }}"
+                            data-anchor="{{ week.papers[0].date if week.papers else week.start }}"
+                            title="{{ label }} · {{ description }}" aria-label="{{ label }} · {{ description }}" aria-pressed="false">
+                        <span class="block {{ 'vacant' if week.state == 'empty' else week.state }}" aria-hidden="true">
+                            {% for paper in week.papers %}
+                            <i class="paper-color" data-category="{{ paper.category }}"></i>
+                            {% endfor %}
+                        </span>
+                    </button>
+                {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+            <div class="legend ribbon-guide">
+                <span><i class="block gap"></i>连续空档 ≥ 3 周</span>
+                {% if ribbons[-1][1][-1].state == 'partial' %}
+                <span><i class="block partial"></i>本周未结束</span>
+                {% endif %}
+                <span>每格一周，点选查看排期。</span>
+            </div>
+        </div>
+        <div class="month-panel" hidden>
+            <div class="month-choice">
+                <button type="button" aria-label="上个月">←</button>
+                <strong aria-live="polite"></strong>
+                <button type="button" aria-label="下个月">→</button>
+            </div>
+            <div class="month-head" aria-hidden="true">
+                {% for day in '一二三四五六日' %}<span>{{ day }}</span>{% endfor %}
+            </div>
+            <div class="month-days"></div>
+            <p>点击彩色日期查看对应论文。<br>白色无排期，浅灰色未归档。</p>
+        </div>
+    </section>
+    <div class="search-bar">
+        <input type="search" id="search" placeholder="搜索论文题目或讲解人" aria-label="搜索论文题目或讲解人" maxlength="200">
+        {{ category_filter() }}
+        {{ speaker_filter(speakers) }}
+    </div>
+    {% for year, papers in years %}
+    <section class="archive-year">
+        <h2>{{ year }}</h2>
+        {% for paper in papers %}{{ row(paper) }}{% endfor %}
+    </section>
+    {% endfor %}
+    <p class="muted empty" hidden>没有找到论文，试试其他关键词。</p>
+    {% else %}<p class="muted">暂无往期论文。</p>{% endif %}
+</section>
+{% endblock %}

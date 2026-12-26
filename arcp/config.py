@@ -1,4 +1,5 @@
 import os
+import secrets
 from dotenv import load_dotenv
 
 # 获取项目根目录与 instance 目录路径
@@ -16,7 +17,12 @@ else:
     load_dotenv(os.path.join(base_dir, '.env'))
 
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY', 'default_secret_key')
+    # 未配置时仅在当前进程有效，多进程部署应显式提供同一个随机密钥。
+    SECRET_KEY = os.environ.get('SECRET_KEY', '')
+    if len(SECRET_KEY) < 32:
+        SECRET_KEY = secrets.token_hex(32)
+    MAX_CONTENT_LENGTH = 21 * 1024 * 1024
+    SESSION_COOKIE_SAMESITE = 'Lax'
     MAX_PDF_UPLOAD_SIZE = 20 * 1024 * 1024
     PAPER_UPLOAD_FOLDER = os.path.join(instance_path, 'uploads', 'papers')
     

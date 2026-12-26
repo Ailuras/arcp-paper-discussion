@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "_schedule.html" import row with context %}
+{% block title %}我的讲解 · ARCP{% endblock %}
+{% block content %}
+<div class="section-heading"><h1>{{ g.member.name }} 的讲解</h1><a href="{{ url_for('main.reimbursements') }}">我的报销 →</a></div>
+<p class="muted">可编辑组会日期、题目、分类和 PDF。调换讲解人请联系管理员。</p>
+{% for paper in papers %}{{ row(paper) }}{% else %}<p>暂时没有你的讲解安排。</p>{% endfor %}
+{% endblock %}

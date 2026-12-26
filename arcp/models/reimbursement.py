@@ -30,6 +30,7 @@ class ReimbursementAssignment(db.Model):
 
 
 class ReimbursementItem(db.Model):
+    owner_id = db.Column(db.Integer, db.ForeignKey("member.id", ondelete="SET NULL"))
     id = db.Column(db.Integer, primary_key=True)
     year = db.Column(db.Integer, nullable=False)
     quarter = db.Column(db.Integer, nullable=False)
@@ -44,7 +45,7 @@ class ReimbursementItem(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     __table_args__ = (
-        db.UniqueConstraint('year', 'quarter', 'member_name', name='uq_reimbursement_item_member_quarter'),
+        db.Index('uq_item_owner_quarter', 'year', 'quarter', 'owner_id', unique=True),
     )
 
     @property

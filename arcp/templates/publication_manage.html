@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}发表管理 · 未来史学派{% endblock %}
+{% block content %}
+<section class="publication-manage">
+    <div class="section-heading">
+        <h1><i class="pixel-icon books"></i>发表管理</h1>
+        <span class="rule"></span>
+        <a class="action primary" href="{{ url_for('publications.add') }}">＋ 添加发表</a>
+    </div>
+    <p class="muted">
+        访客可直接编辑公开论文。下架后保留原记录，仅管理员可编辑或恢复。
+        <a href="{{ url_for('main.about', _anchor='publications') }}">查看公开列表 →</a>
+    </p>
+    {% for paper in papers %}
+    <article class="submission" id="entry-{{ paper.id }}">
+        <div>
+            <div class="submission-info">
+                <span class="venue">{{ paper.venue }} {{ paper.year }}</span>
+                <span>{{ paper.topic }}</span>
+                <span>{{ paper.owner.name if paper.owner else ('初始收录' if paper.source else '管理员维护') }}</span>
+                <strong class="{{ 'danger' if not paper.visible }}">{{ '已公开' if paper.visible else '已下架' }}</strong>
+            </div>
+            <h2><a href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">{{ paper.title }} ↗</a></h2>
+            <p>{{ paper.authors|join(', ') }}</p>
+        </div>
+        <div class="paper-actions">
+            <a href="{{ url_for('publications.edit', id=paper.id) }}">编辑</a>
+            <form method="post" action="{{ url_for('publications.hide' if paper.visible else 'publications.restore', id=paper.id) }}"
+                  data-confirm="确定{{ '下架' if paper.visible else '恢复公开' }}这篇论文吗？">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="plain {{ 'danger' if paper.visible }}">{{ '下架' if paper.visible else '恢复公开' }}</button>
+            </form>
+        </div>
+    </article>
+    {% else %}<p class="muted">还没有提交过论文。</p>{% endfor %}
+</section>
+{% endblock %}

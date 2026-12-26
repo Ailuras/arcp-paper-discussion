@@ -1,23 +1,27 @@
-import os
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, redirect, url_for, request, flash, jsonify, current_app
+from flask import Blueprint, render_template, redirect, url_for, request, session, flash, jsonify, current_app
 from flask_login import login_user, login_required, logout_user, current_user
 from flask_mail import Message
+from sqlalchemy.exc import IntegrityError
+from arcp.publication_fields import https_url
+from arcp.public_profiles import pick_avatar
+from arcp.routes.access import revoke_member
 from arcp.extensions import db, mail
 from arcp.models import (
-    User, Paper, EmailConfig, Member, MeetingConfig, ReimbursementAssignment,
+    User, Paper, Publication, EmailConfig, Member, MemberGrant, MeetingConfig, ReimbursementAssignment, ReimbursementItem,
     WEEKDAY_LABELS, GRADE_CHOICES, GRADE_MIN, GRADE_MAX, GRADE_OTHER,
 )
 from arcp.services import (
     ordered_members, archived_members, reset_member_order, next_order_index,
-    notification_emails, schedule_new_round, build_notification_content,
+    notification_emails, schedule_new_round, build_notification_content, discard_paper_pdf,
+    check_schedule_weeks,
 )
 
 admin_bp = Blueprint('admin', __name__)
 
 
 def _parse_grade(raw, fallback):
-    """将表单年级解析为 1~8 的整数，非法时返回 fallback。"""
+    """将表单年级解析为 0~9 的整数，非法时返回 fallback。"""
     try:
         value = int(raw)
     except (TypeError, ValueError):
@@ -35,6 +39,10 @@ def admin_login():
         
         user = User.query.filter_by(username=username).first()
         if user and user.check_password(password) and user.is_admin:
+            if username == 'admin' and password == 'admin':
+                flash('初始密码已停用，请从服务器终端设置新密码。', 'warning')
+                return render_template('admin_login.html')
+            session.clear()
             login_user(user)
             return redirect(url_for('admin.admin_dashboard'))
         else:
@@ -42,7 +50,7 @@ def admin_login():
     
     return render_template('admin_login.html')
 
-@admin_bp.route('/admin/logout')
+@admin_bp.route('/admin/logout', methods=['POST'])
 @login_required
 def admin_logout():
     logout_user()
@@ -127,6 +135,8 @@ def admin_dashboard():
     return render_template(
         'admin_dashboard.html',
         email_config=email_config,
+        grants={grant.member_id: grant for grant in MemberGrant.query.filter(
+            MemberGrant.expires_at > datetime.utcnow()).all()},
         members=members,
         archived_members=archived,
         meeting_config=meeting_config,
@@ -204,6 +214,21 @@ def update_email_config():
     flash('邮件通知设置已更新，下次检查时生效', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
+def _profile_fields(member=None):
+    form = request.form
+    # 兼容升级前已经打开的编辑表单，避免仅修改年级时重置公开设置。
+    if 'profile_form' in form or 'is_public' in form:
+        visible = form.get('is_public') == '1'
+    else:
+        visible = member.is_public if member else True
+    topic = form.get('topic', member.topic if member else '').strip()
+    if len(topic) > 100:
+        raise ValueError('研究主题不能超过 100 个字符。')
+    homepage = form.get('homepage', member.homepage if member else '').strip()
+    return dict(is_public=visible, topic=topic,
+                homepage=https_url(homepage, '个人主页') if homepage else '')
+
+
 @admin_bp.route('/admin/member/add', methods=['POST'])
 @login_required
 def add_member():
@@ -221,6 +246,13 @@ def add_member():
         flash('该成员已存在', 'warning')
         return redirect(url_for('admin.admin_dashboard'))
 
+    try:
+        profile = _profile_fields()
+    except ValueError as exc:
+        flash(str(exc), 'warning')
+        return redirect(url_for('admin.admin_dashboard', _anchor='members'))
+
+    used = {slot for slot, in db.session.query(Member.avatar).filter(Member.avatar.isnot(None))}
     update_year = datetime.now().year if datetime.now().month == 8 and grade != GRADE_OTHER else None
     member = Member(
         name=name,
@@ -228,9 +260,16 @@ def add_member():
         email=email,
         order_index=next_order_index(),
         last_grade_update_year=update_year,
+        avatar=pick_avatar(used),
+        **profile,
     )
     db.session.add(member)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash('成员名单已变动，请核对后重新添加。', 'warning')
+        return redirect(url_for('admin.admin_dashboard', _anchor='members'))
     flash('成员已添加', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
@@ -253,26 +292,40 @@ def edit_member(id):
         flash('已存在同名成员', 'warning')
         return redirect(url_for('admin.admin_dashboard'))
 
+    try:
+        profile = _profile_fields(member)
+    except ValueError as exc:
+        flash(str(exc), 'warning')
+        return redirect(url_for('admin.admin_dashboard', _anchor='members'))
+
+    if member.name != name:
+        revoke_member(id)
     member.name = name
     member.grade = grade
     member.email = email
+    member.is_public = profile['is_public']
+    member.topic = profile['topic']
+    member.homepage = profile['homepage']
     db.session.commit()
     flash('成员信息已更新', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
-@admin_bp.route('/admin/member/delete/<int:id>')
+@admin_bp.route('/admin/member/delete/<int:id>', methods=['POST'])
 @login_required
 def delete_member(id):
     if not current_user.is_admin:
         return jsonify({'status': 'error', 'message': '无权限'}), 403
 
     member = Member.query.get_or_404(id)
+    revoke_member(id)
+    for record in (Paper, ReimbursementItem, Publication):
+        record.query.filter_by(owner_id=id).update({'owner_id': None})
     db.session.delete(member)
     db.session.commit()
     flash('成员已删除', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
-@admin_bp.route('/admin/member/move/<int:id>/<direction>')
+@admin_bp.route('/admin/member/move/<int:id>/<direction>', methods=['POST'])
 @login_required
 def move_member(id, direction):
     if not current_user.is_admin:
@@ -291,7 +344,7 @@ def move_member(id, direction):
         db.session.commit()
     return redirect(url_for('admin.admin_dashboard'))
 
-@admin_bp.route('/admin/member/reset_order')
+@admin_bp.route('/admin/member/reset_order', methods=['POST'])
 @login_required
 def reset_member_order_route():
     if not current_user.is_admin:
@@ -301,19 +354,20 @@ def reset_member_order_route():
     flash('已按年级（高年级优先）与姓名重置排序', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
-@admin_bp.route('/admin/member/archive/<int:id>')
+@admin_bp.route('/admin/member/archive/<int:id>', methods=['POST'])
 @login_required
 def archive_member(id):
     if not current_user.is_admin:
         return jsonify({'status': 'error', 'message': '无权限'}), 403
 
     member = Member.query.get_or_404(id)
+    revoke_member(id)
     member.archived = True
     db.session.commit()
     flash(f'成员 {member.name} 已归档', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
-@admin_bp.route('/admin/member/unarchive/<int:id>')
+@admin_bp.route('/admin/member/unarchive/<int:id>', methods=['POST'])
 @login_required
 def unarchive_member(id):
     if not current_user.is_admin:
@@ -326,7 +380,7 @@ def unarchive_member(id):
     flash(f'成员 {member.name} 已恢复为在册成员', 'success')
     return redirect(url_for('admin.admin_dashboard'))
 
-@admin_bp.route('/admin/send_notification_now')
+@admin_bp.route('/admin/send_notification_now', methods=['POST'])
 @login_required
 def send_notification_now():
     if not current_user.is_admin:
@@ -335,9 +389,10 @@ def send_notification_now():
     
     # 获取最近的讲解安排
     today = datetime.now().date()
-    upcoming_paper = Paper.query.filter(Paper.date >= today).order_by(Paper.date).first()
-    
-    if not upcoming_paper:
+    next_date = db.select(Paper.date).where(Paper.date >= today).order_by(Paper.date).limit(1)
+    papers = Paper.query.filter(Paper.date == next_date.scalar_subquery()).order_by(Paper.id).all()
+
+    if not papers:
         flash('没有找到未来的论文讲解安排', 'warning')
         return redirect(url_for('admin.admin_dashboard'))
     
@@ -346,26 +401,24 @@ def send_notification_now():
         flash('没有收件人，请先在成员管理中为成员填写邮箱', 'warning')
         return redirect(url_for('admin.admin_dashboard'))
 
-    # 获取后续3次的安排，准备 HTML + 纯文本内容
-    future_papers = Paper.query.filter(Paper.date > upcoming_paper.date).order_by(Paper.date).limit(3).all()
-    subject, text_body, html_body = build_notification_content(upcoming_paper, future_papers)
+    subject, text_body, html_body = build_notification_content(papers)
 
     try:
         msg = Message(
             subject=subject,
-            recipients=recipients,
+            bcc=recipients,
             body=text_body,
             html=html_body,
             sender=('ARCP讨论班', current_app.config['MAIL_DEFAULT_SENDER'])
         )
         mail.send(msg)
         flash('通知邮件已成功发送', 'success')
-    except Exception as e:
-        flash(f'邮件发送失败: {str(e)}', 'danger')
+    except Exception:
+        flash('邮件发送失败，请检查邮件配置和收件地址。', 'danger')
 
     return redirect(url_for('admin.admin_dashboard'))
 
-@admin_bp.route('/paper/delete/<int:id>')
+@admin_bp.route('/paper/delete/<int:id>', methods=['POST'])
 @login_required
 def delete_paper(id):
     if not current_user.is_admin:
@@ -373,16 +426,14 @@ def delete_paper(id):
         return redirect(url_for('main.index'))
         
     paper = Paper.query.get_or_404(id)
-    if paper.pdf_filename:
-        pdf_path = os.path.join(current_app.config['PAPER_UPLOAD_FOLDER'], paper.pdf_filename)
-        if os.path.exists(pdf_path):
-            os.remove(pdf_path)
+    filename = paper.pdf_filename
     db.session.delete(paper)
     db.session.commit()
+    discard_paper_pdf(filename)
     flash('论文安排已删除', 'success')
     return redirect(url_for('main.index'))
 
-@admin_bp.route('/papers/new_round')
+@admin_bp.route('/papers/new_round', methods=['POST'])
 @login_required
 def new_round():
     if not current_user.is_admin:
@@ -393,7 +444,7 @@ def new_round():
     flash(message, 'success' if count else 'warning')
     return redirect(url_for('main.index'))
 
-@admin_bp.route('/papers/shift/<direction>')
+@admin_bp.route('/papers/shift/<direction>', methods=['POST'])
 @login_required
 def shift_papers(direction):
     if not current_user.is_admin:
@@ -414,8 +465,13 @@ def shift_papers(direction):
     # 修改日期
     for paper in future_papers:
         paper.date = paper.date + timedelta(days=days)
-    
-    db.session.commit()
+    try:
+        check_schedule_weeks(paper.date for paper in future_papers)
+        db.session.commit()
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), 'warning')
+        return redirect(url_for('main.index'))
     
     if direction == 'forward':
         flash(f'已将{len(future_papers)}个未过期安排顺延一周', 'success')
